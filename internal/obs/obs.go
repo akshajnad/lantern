@@ -60,6 +60,17 @@ func EvidenceID(kind string, v any) string {
 	return "ev:" + kind + ":" + hex.EncodeToString(h[:6])
 }
 
+// ---- describe ----------------------------------------------------------
+
+// DescribeQuery takes no arguments.
+type DescribeQuery struct{}
+
+// Description is the server's clock and capabilities.
+type Description struct {
+	Now     time.Time `json:"now"`
+	Metrics []string  `json:"metrics"`
+}
+
 // ---- alerts ------------------------------------------------------------
 
 type AlertQuery struct {

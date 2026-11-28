@@ -97,6 +97,16 @@ type Options struct {
 	// results are trimmed and marked truncated, so one call can't blow an
 	// agent's context or token budget.
 	MaxResultBytes int
+	// AgentMaxResultBytes overrides the cap per agent. Deterministic signal
+	// nodes read whole windows (no context to protect); LLM agents don't.
+	AgentMaxResultBytes map[string]int
+}
+
+func (o Options) capFor(agent string) int {
+	if c, ok := o.AgentMaxResultBytes[agent]; ok {
+		return c
+	}
+	return o.MaxResultBytes
 }
 
 // New builds the MCP server for a backend.
@@ -113,6 +123,11 @@ func New(b obs.Backend, opt Options) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "obs-mcp", Version: "v0.1.0"}, nil)
 	g := &guard{opt: opt}
 
+	addTool(s, g, &mcp.Tool{Name: "describe", Description: "The investigation clock (now) and the metric catalog. Call first."},
+		func(context.Context, obs.DescribeQuery) (obs.Description, error) {
+			return obs.Description{Now: b.Now(), Metrics: b.MetricNames()}, nil
+		},
+		func(r *obs.Description) (int, func()) { return 1, func() {} })
 	addTool(s, g, &mcp.Tool{Name: "list_alerts", Description: "Alerts that have fired, with their firing and resolve times. Start here."},
 		func(ctx context.Context, in obs.AlertQuery) (obs.AlertResult, error) { return b.Alerts(ctx, in) },
 		func(r *obs.AlertResult) (int, func()) {
@@ -175,7 +190,8 @@ func addTool[In, Out any](s *mcp.Server, g *guard, t *mcp.Tool, fn func(context.
 			return nil, zero, err
 		}
 		b, _ := json.Marshal(out)
-		for n, half := trim(&out); len(b) > g.opt.MaxResultBytes && n > 1; n, half = trim(&out) {
+		limit := g.opt.capFor(agent)
+		for n, half := trim(&out); len(b) > limit && n > 1; n, half = trim(&out) {
 			half()
 			rec.Truncated = true
 			b, _ = json.Marshal(out)
