@@ -214,7 +214,9 @@ func (r *Recorder) lokiRange(ctx context.Context, q string, start, end time.Time
 
 func (r *Recorder) logs(ctx context.Context, w Window) ([]LogRecord, error) {
 	var out []LogRecord
-	q := `{k8s_namespace_name="boutique"}`
+	// The events/audit pipelines also carry k8s.namespace.name; they are
+	// recorded separately and sanitized there.
+	q := `{k8s_namespace_name="boutique", service_name!~"k8s-events|k8s-audit"}`
 	err := r.lokiRange(ctx, q, w.Start, w.End, r.MaxLogLines, func(ts time.Time, l map[string]string, line string) {
 		if isInfra(l["k8s_deployment_name"], nil) || isInfra(l["service_name"], nil) {
 			return

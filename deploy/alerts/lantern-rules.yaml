@@ -12,14 +12,14 @@ spec:
     - name: boutique-slo
       interval: 15s
       rules:
-        # Error ratios use 5m windows: low-volume RPCs (payment, shipping)
+        # Error ratios use 3m windows: low-volume RPCs (payment, shipping)
         # see only a few calls a minute, and a 2m rate() flaps to zero
         # between sparse errors, so `for` never holds.
         - alert: ServiceErrorRateHigh
           expr: |
             label_replace(
-              sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m]))
-              / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[5m]))
+              sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[3m]))
+              / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[3m]))
             , "service", "$1", "service_name", "(.*)") > 0.05
           for: 1m
           labels: {severity: page}
@@ -30,8 +30,8 @@ spec:
           # that never see the failing request themselves.
           expr: |
             label_replace(
-              sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}[5m]))
-              / sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT"}[5m]))
+              sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}[3m]))
+              / sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT"}[3m]))
             , "service", "$1", "service_name", "(.*)") > 0.05
           for: 1m
           labels: {severity: page}

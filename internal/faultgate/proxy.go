@@ -71,9 +71,11 @@ func newHandler(cfg ListenerConfig, rules *ruleStore) http.Handler {
 			pr.Out.Host = pr.In.Host // keep :authority so upstream sees the service name
 		},
 		FlushInterval: -1, // stream immediately; required for gRPC streaming
+		// Fail the way a direct gRPC/HTTP connection would, without naming
+		// the proxy or the *-direct upstream (ADR-005).
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			if isGRPC(r) {
-				writeGRPCError(w, 14, "faultgate: upstream unavailable: "+err.Error()) // UNAVAILABLE
+				writeGRPCError(w, 14, upstreamErrMessage(err)) // UNAVAILABLE
 				return
 			}
 			http.Error(w, "bad gateway", http.StatusBadGateway)
@@ -211,4 +213,19 @@ func (l *listener) start(errc chan<- error) error {
 		}
 	}()
 	return nil
+}
+
+// upstreamErrMessage mimics grpc-go's own client-side transport errors.
+func upstreamErrMessage(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "connection refused"):
+		return `connection error: desc = "transport: Error while dialing: connect: connection refused"`
+	case strings.Contains(msg, "no such host"):
+		return `name resolver error: produced zero addresses`
+	case strings.Contains(msg, "timeout"), strings.Contains(msg, "deadline"):
+		return `connection error: desc = "transport: Error while dialing: i/o timeout"`
+	default:
+		return `connection error: desc = "transport: connection closed"`
+	}
 }

@@ -341,3 +341,14 @@ func TestAdminTokenHeader(t *testing.T) {
 		t.Fatalf("wrong token accepted: %d", resp.StatusCode)
 	}
 }
+
+func TestUpstreamErrorDoesNotNameProxy(t *testing.T) {
+	g := startGate(t, ListenerConfig{Name: "cartservice", Listen: "127.0.0.1:0", Upstream: "127.0.0.1:1", Mode: ModeGRPC})
+	err := check(healthClient(t, g.ListenerAddr("cartservice")))
+	if status.Code(err) != codes.Unavailable {
+		t.Fatalf("want UNAVAILABLE, got %v", err)
+	}
+	if m := err.Error(); strings.Contains(m, "faultgate") || strings.Contains(m, "127.0.0.1:1") || !strings.Contains(m, "connection refused") {
+		t.Fatalf("error leaks proxy details or is unrealistic: %s", m)
+	}
+}
