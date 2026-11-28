@@ -1,0 +1,181 @@
+# Lantern — Plan
+
+> Living document. Approved 2026-11-27. Versions verified against release pages on that date; re-verify before bumping.
+
+## Context
+Lantern is a portfolio project aimed at Google Cloud Observability / SRE / Cloud Run teams: an open, *measured* take on Gemini Cloud Assist Investigations. A chaos injector breaks Online Boutique on kind in known ways, records ground truth, and scores every investigation. The repo is empty (README + initial commit). Decisions are recorded as ADRs in [DECISIONS.md](DECISIONS.md); the system design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+
+Machine: M-series, 24 GB RAM, 14 cores. Installed: Go 1.26.1, uv 0.12.19, kubectl 1.33.9. **Missing:** docker/colima, kind, helm, ollama. **Too old:** Go (ADK needs ≥1.26.10) and kubectl (1.33 is outside the supported skew for a 1.37 cluster).
+
+## Verified dependencies (checked 2026-11-27 against release pages/docs)
+| Component | Version / ID | Notes |
+|---|---|---|
+| Go | 1.27.4 | upgrade via brew |
+| ADK Go | `google.golang.org/adk/v2` v2.8.0 (2026-11-16) | `workflow` pkg: `NewFunctionNode`, `NewEdgeBuilder`, `AddFanOut/AddFanIn/AddRoutes`, `NewRequestInputEvent` (HITL, durable resume), per-node `RetryConfig`/`Timeout`; OTel GenAI semconv spans (v2.7+) |
+| MCP Go SDK | `github.com/modelcontextprotocol/go-sdk` v1.8.0 (spec 2026-07-28) | same version ADK pins; `mcp.AddTool` typed handlers; stdio + streamable HTTP |
+| genai | `google.golang.org/genai` v1.77.0 | via ADK `model/gemini` |
+| ADK→MCP | `tool/mcptoolset.New(Config{Transport/Endpoint, ToolNamePrefix})` + `tool.FilterToolset` | |
+| Summarizer model | `gemini-3.1-flash-lite` ($0.25/$1.50 per 1M) | alt `gemini-3.5-flash-lite` ($0.30/$2.50); 3.1 has a 2027 shutdown |
+| Ranker model | `gemini-3.8-flash` ($0.75/$3.75 **until 2026-12-31**, then $1.50/$7.50) | the price doubles mid-project, so the price table carries effective dates; free tier available |
+| Local LLM | Ollama v0.40.x, `gemma4:e4b` (tools-capable) | via ADK `openaimodel` → Ollama `/v1/responses`; fallback is a ~150-LOC `model.LLM` adapter (3 methods) |
+| Online Boutique | v0.10.7 (arm64 since v0.10.3) | kustomize component `without-loadgenerator` exists |
+| kind | v0.33.0, node k8s 1.37.0 | |
+| Prometheus | kube-prometheus-stack 94.2.0 | OTLP receiver via `--web.enable-otlp-receiver` |
+| Loki | 3.7.11, chart moved to **grafana-community/helm-charts**, `deploymentMode: Monolithic` | Loki 4 is at RC; pin 3.7 |
+| Tempo | 3.1.1, chart `tempo` (monolithic) in grafana-community | |
+| OTel Collector | chart 0.183.2 / app 0.165.0, `otelcol-k8s` image | presets: logsCollection (filelog), kubernetesEvents (k8sobjects), k8sattributes |
+| toxiproxy | v2.13.0 | |
+| TimesFM | use **2.5 (Apache-2.0)**, `timesfm[mlx]` via uv | 3.0 weights are non-commercial licensed, so avoid them |
+
+**ADK-Go verdict: adopt Go. No Python fallback needed for the graph.** The engine shipped in June 2026 and has had 8 minor releases. It covers fan-out/fan-in, routing and HITL interrupts; the interrupts map directly onto the L2 approval gate. Risks: there is no explicit "stable" label, and recent minors made breaking changes (telemetry in v2.7, `config_path` in v2.8). Mitigations: pin v2.8.0, isolate it behind `internal/graph`, and run a half-day spike in Week 1 with a kill criterion. If fan-out + HITL + the Ollama model don't work within one day, the graph moves to ADK Python 2.x and Go keeps everything else. Python is used only for the TimesFM sidecar (phase 4).
+
+## Pushback / spec changes
+1. **No fabricated numbers or invented features in the README.** The spec asks for this in one place, but it contradicts the spec's own rule ("only numbers we actually measured, table generated, never hand-edited"). It would also be misrepresentation to the interviewers this project is for, and a single probing question ("show me the run") would sink it. What I'll do instead: the README table is generated from `make eval`. Cells with no measurement show `—`, the targets sit in a separate column labelled *Target*, and unbuilt ideas go in a **Roadmap** section marked as planned. Fake data is fine where it is honestly part of the method (synthetic chaos incidents, Locust load).
+2. **Signal "agents" become deterministic Go function nodes, not LLM agents.** Drain clustering, threshold/MAD anomalies, critical-path diff and change diff are all algorithms. LLM calls happen in two places only: the optional flash-lite summary of the evidence pack, and the ranker's adjudication. That is how cost stays under $0.05 and runs stay reproducible. All nodes still call obs-mcp as MCP clients, so the audit log is complete.
+3. **Phase 3 has a hole.** Cloud Run can't reach Loki/Prom/Tempo running on a laptop, so the Cloud Run deploy has nothing live to investigate. The minimal Cloud Logging/Monitoring/Trace adapter therefore moves into phase 3, with kind exporting a *filtered* subset to Cloud Ops (via OTel googlecloud exporters) only during demo windows. (Confirmed — see ADR-004.)
+4. **Leakage controls, which are essential for credible accuracy:**
+   - Fault proxies (toxiproxy, faultgate) are installed permanently in passthrough, so an injection never shows up as a topology or deploy change.
+   - The recorder strips chaos fingerprints (managedFields manager names, chaos annotations, the injector's own spans and logs).
+   - In replay, obs-mcp clamps every query to `t ≤ alert_time + elapsed`, so there is no peeking at the future.
+   - Incident IDs are opaque, and held-out labels live in a separate file the agent process never opens.
+   - Each class gets decoy changes (benign rollouts of unrelated services) as noise variants, so "blame the latest deploy" can't win by default.
+5. **Every injection must prove impact.** `chaos verify` requires an alert to fire within N minutes. Otherwise the incident is marked `no_impact`, excluded from scoring and counted in the report.
+6. **Split before the 120 exist.** Phase 1 records 60 incidents, split 40 dev / 20 held-out by seeded hash. Phase 4 adds 60 more, which brings it to 80/40. `make eval` defaults to dev. A held-out run needs `--split heldout`, and every held-out run is logged and counted in the report.
+7. **Historian leakage.** With 8 classes, past incidents are near-duplicates. The index holds dev incidents only, and the ablation reports Historian on vs off. Phase 4.
+8. **Cut A2A** unless phase 4 finishes early. **Eventarc** stays: its Pub/Sub trigger is free and it's the Google-native path. **Baseline (a)** is capped at 100k tokens and runs through the Gemini Batch API (half price); its latency isn't reported.
+9. **Fixtures go in GitHub Releases, not git-lfs.** The LFS free tier gives 1 GB of bandwidth, and CI would burn through it. Each incident ships as a zstd tarball (target ≤2 MB per incident), with a checksum manifest in the repo. An 8-incident CI subset (one per class) is committed directly.
+
+## Architecture (summary for ARCHITECTURE.md)
+- **Testbed (kind, 1 control-plane + 1 worker):**
+  - Online Boutique with OTel tracing on, running behind the permanent fault proxies.
+  - OTel Collector daemonset: filelog + k8sattributes → Loki over OTLP, spans → Tempo, k8s events → Loki.
+  - Prometheus scrapes cAdvisor/kube-state-metrics/OB, with alert rules (error-rate SLO burn, p99 latency, restarts, OOMKilled, CPU throttling).
+  - Alertmanager webhook → Lantern.
+- **chaos (Go CLI):**
+  - `Fault` interface with `Inject`, `Verify` and `Revert`. Revert is idempotent and runs on SIGINT, under a namespace allowlist.
+  - Labels are JSONL and validated against a Go struct + JSON Schema: `incident_id, fault_class, target_service, start, end, params, expected_mitigation, variant_seed, split`.
+  - Fault mechanisms:
+
+    | Fault | Mechanism |
+    |---|---|
+    | bad_rollout | new RS with a crashing env/arg; `maxUnavailable` tuned so it actually hurts users |
+    | oom | memory limit cut via rollout |
+    | cpu_throttle | CPU limit cut |
+    | config_drift | out-of-band env/ConfigMap edit, no image change |
+    | dep_latency | toxiproxy latency toxic |
+    | dns | CoreDNS `template` NXDOMAIN for one service name |
+    | tls_expired | Go TLS edge proxy in front of frontend, secret rotated to an expired cert |
+    | rate_limit | Go `faultgate` h2c gRPC proxy returning `RESOURCE_EXHAUSTED` / 429 for x% of calls |
+
+  - Variants vary target service, intensity, duration and background noise (decoy deploys, load spikes).
+- **Recorder:** snapshots [alert−15m, alert+10m] into `fixtures/<schema-version>/<incident>/`. Contents: Loki lines, Prom series at 15 s steps for a fixed metric catalog, Tempo traces (all errors + a sample), K8s events, deploy/ReplicaSet history, and the alerts that fired. Sanitized, with a `manifest.json`.
+- **obs-mcp (Go, go-sdk v1.8.0):**
+  - Tools: `query_logs`, `query_metrics`, `get_trace`, `list_changes`, `get_topology`. Typed inputs/outputs, with results returned as evidence items carrying stable IDs (`ev:<kind>:<hash>`).
+  - The `Backend` interface has implementations for Loki, Prom, Tempo, K8s, replay, and later Cloud.
+  - Middleware: per-agent allow/deny (agent identity comes from the client name + token), JSONL audit of every call (args, bytes, latency), and result-size caps with truncation markers.
+  - Read-only is enforced by construction: no write verbs in any adapter.
+- **Agent graph (ADK Go workflow):** Intake/Grouper → Topology → fan-out [LogClusters, MetricAnomalies, TraceDiff, ChangeDiff] → fan-in → Ranker (deterministic scoring on evidence count, temporal precedence and topology propagation, then an LLM adjudicator that must cite evidence IDs, checked by a validator that retries once) → Mitigator (dry-run diff, autonomy gate L0–L3, with L2 as an ADK HITL interrupt) → Scribe (phase 4).
+  - A budget guard enforces tokens and wall-clock per investigation.
+  - Each investigation writes a JSONL run record (later also to BigQuery) and an OTel span per node.
+- **Eval:**
+  - `make eval` covers top-1/top-3 (service+class), p50/p95 time to first hypothesis, mitigation correct/safe rate + unsafe-exec count (must be 0), page reduction, measured cost from usage metadata × the dated price table, and citation validity (the ID exists, plus an LLM-judge spot check on a sample).
+  - Outputs a markdown table, a confusion matrix, and a `results.json` that the README is generated from.
+  - Baselines: (a) single-prompt dump; (b) rules-only, which is the deterministic ranker without the LLM.
+  - An LLM response cache keyed by prompt hash makes reruns free. A spend guard reads `LANTERN_MAX_SPEND_USD` from the ledger.
+
+## RAM budget (colima VM 12 GB, measured and updated in Phase 1)
+| Item | Est. |
+|---|---|
+| kind control plane + kubelet overhead | 1.5 GB |
+| Online Boutique full (11 svcs + redis + loadgen) | ~2.5 GB (trim adservice/Java first if needed) |
+| Prometheus + KSM + node-exporter + Alertmanager | 1.2 GB |
+| Loki monolithic / Tempo monolithic | 0.5 / 0.5 GB |
+| OTel collector (daemonset + events deployment) | 0.4 GB |
+| Grafana (demo only) | 0.2 GB |
+| toxiproxy + faultgate + TLS edge | 0.1 GB |
+| **VM total** | ~7 GB used, 12 GB allotted |
+| macOS + IDE + browser | ~7 GB |
+| Ollama gemma4:e4b | ~4 GB, run with the cluster **down** (replay doesn't need kind) |
+
+## Budget
+- **LLM (real money, cap $30):**
+  - Lantern costs roughly $0.02 per investigation before 2027, ~$0.035 after. A 60-incident run is $1–2; a 120-incident run is $2.5–4.
+  - Baseline (a) through batch is ~$2–4 per 120.
+  - Plan for about 6 paid scored runs plus ablations, ≈ $20–28. Dev iteration uses Ollama or the Gemini free tier.
+- **GCP (credits):** Cloud Run (scale-to-zero), Pub/Sub, Eventarc, BigQuery (load jobs, free tier) and Artifact Registry all come to < $1/mo. Exporting to Cloud Logging/Trace fits the free tiers. Managed Prometheus is ~$0.06 per 1M samples, filtered to about 300 series and run only during demos, so < $3. Total < $5 of credits. I ask before creating each resource.
+
+## Phases
+- **P1 (wk 1):** testbed, chaos (8 classes), recorder, 60 fixtures. Acceptance: `make up` succeeds cold in < 10 min; `make chaos-smoke` injects/verifies/reverts all 8 and steady state comes back; 60 valid fixtures, each with an alert fired.
+- **P2 (wk 2):**
+  - obs-mcp in both modes, with unit tests per tool, golden replay tests and audit/allowlist tests.
+  - The graph end to end in replay.
+  - Baselines (a) and (b), scorer tests, and the first table on the 40 dev incidents (held-out once at the end).
+  - CI: lint, test, and an 8-incident replay eval on Ollama-free rules mode plus cached LLM responses.
+- **P3 (wk 3):**
+  - Cloud adapter, minimal: Cloud Logging, Monitoring and Trace.
+  - Terraform for Cloud Run, Pub/Sub, Eventarc, BigQuery and Artifact Registry, plus a Cloud Monitoring alert policy.
+  - Autonomy gates with tests proving L3 executes only whitelisted, reversible actions.
+  - BigQuery run records + a Looker Studio dashboard.
+  - README generator and a demo script.
+- **P4 (wk 4–6):** 120 incidents, TimesFM 2.5 residuals, Historian (embeddinggemma or Gemini embeddings, dev-only index), Scribe, the ablations (no topology, no historian, no citation requirement), and the write-up.
+
+## Decisions confirmed by the owner (2026-11-27)
+- **Phase 3:** export a filtered slice of kind telemetry to Cloud Ops during demo windows. The minimal Cloud Logging/Monitoring/Trace adapter moves into phase 3.
+- **Scope:** all 8 fault classes in Phase 1, with faultgate covering tls_expired and rate_limit. Schedule compressed to aim for Monday (below).
+
+## Compressed schedule: "done by Monday" (today is Fri 2026-11-27)
+**Phase 1 by Monday morning is a stretch but feasible.** **Everything by Monday is not.** The limits are wall-clock time, not effort:
+- Recording is serial, because concurrent faults would contaminate each other's ground truth. Shortened windows (−10m/+8m, ~9 min per incident) still mean 60 incidents ≈ 9 h and 120 ≈ 18 h.
+- The eval loop needs several rounds: run, inspect failures, fix the ranker, rerun.
+- Each GCP resource needs your approval.
+
+| When | Work |
+|---|---|
+| Fri (today) | toolchain, skeleton, docs/ADRs, `make up` with RAM measured, ADK-Go spike |
+| Sat | chaos core + all 8 faults, faultgate, `make chaos-smoke` green |
+| Sun | recorder, sanitizer, campaign runner, a 3-incident dry run, then **start the 60-incident campaign Sunday evening** (laptop plugged in, `caffeinate`) |
+| Mon AM | `fixtures verify` → **Phase 1 accepted**, Phase 2 starts |
+| Mon–Thu | obs-mcp, graph, baselines, scorer → first real accuracy table around Thu (vs. end of week 2 in the original plan) |
+
+The rest stays as planned, pulled forward by however much slack Phase 2 frees up. The week-1 list below is the same work packed into Fri to Mon.
+
+## Week 1 task list (commit per item)
+1. **D1:**
+   - Toolchain: `brew install colima docker kind helm kubectl ollama golangci-lint zstd`, then `brew upgrade go`.
+   - Repo skeleton: `cmd/{lantern,chaos,obs-mcp,faultgate}`, `internal/...`, `eval/`, `deploy/`, `fixtures/`, `docs/`.
+   - `go.mod` (go 1.27), Makefile, CI workflow (lint + test).
+   - Write docs/PLAN.md, DECISIONS.md (ADRs 001–010 = the decisions above) and ARCHITECTURE.md.
+2. **D1–2:**
+   - `deploy/kind` cluster config.
+   - Helm values for kube-prometheus-stack (trimmed), Loki, Tempo and the OTel collector.
+   - Online Boutique kustomize overlay with tracing, the proxies and resource trims.
+   - PrometheusRules and the Alertmanager webhook receiver (stub HTTP server in `cmd/lantern`).
+   - `make up/down/status`, with RAM measured and recorded in PLAN.md.
+3. **D2 (half day):** ADK-Go spike in `spikes/adkgraph`: a 3-node fan-out/fan-in, one HITL interrupt, an Ollama model via openaimodel, and an MCP toolset against a toy go-sdk server. Go/no-go recorded as an ADR.
+4. **D3:**
+   - `internal/chaos`: label schema + tests.
+   - Fault interface, safety (allowlist, revert-on-signal, steady-state `chaos doctor`).
+   - The bad_rollout, oom, cpu_throttle and config_drift faults.
+5. **D4:**
+   - `cmd/faultgate` (gRPC error injection + TLS edge) with tests.
+   - toxiproxy wiring.
+   - The dns, dep_latency, tls_expired and rate_limit faults.
+   - `make chaos-smoke`.
+6. **D5:**
+   - `internal/replay` fixture schema + recorder (Loki/Prom/Tempo/K8s/alerts), sanitizer, `lantern fixtures verify`.
+   - Campaign runner with the seeded variant generator and split assignment.
+7. **D6–7:**
+   - Overnight campaign: 60 incidents × ~12 min ≈ 12 h unattended.
+   - Verify the fixtures, publish a `fixtures-v1` release asset, commit the CI subset.
+   - Check the Phase 1 acceptance criteria.
+
+## Inputs needed from the owner
+- A Gemini API key (AI Studio); ideally also set a spend cap in AI Studio billing.
+- A GitHub repo (public?) for CI and the fixture releases.
+- Later, for phase 3: a GCP project ID with trial or education credits, plus approval per resource.
+
+## Verification
+- **Phase 1:** `make up && make chaos-smoke && lantern fixtures verify fixtures/v1`.
+- **Phase 2:** `go test ./...` (MCP tools, label schema, scorer), then `make eval SPLIT=dev` produces `eval/reports/<run>/results.md`.
+- CI runs the 8-incident subset on every push.
+- **Phase 3:** a Cloud Monitoring alert produces a Cloud Run investigation, the run row lands in BigQuery, and an unsafe-exec count of 0 is asserted in tests.
