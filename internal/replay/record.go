@@ -43,15 +43,31 @@ func isInfra(name string, labels map[string]string) bool {
 	return infra.MatchString(name) || labels["lantern.dev/infra"] == "true"
 }
 
+// proxyGet retries transient failures (a backend restarting mid-recording
+// should not cost an incident from an unattended overnight campaign).
 func (r *Recorder) proxyGet(ctx context.Context, ns, svc, port, path string) ([]byte, error) {
-	code, b, err := r.K.ServiceProxy(ctx, ns, svc, port, http.MethodGet, path, bytes.NewReader(nil), nil)
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for attempt, backoff := 0, 5*time.Second; attempt < 5; attempt, backoff = attempt+1, backoff*2 {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(backoff):
+			}
+		}
+		code, b, err := r.K.ServiceProxy(ctx, ns, svc, port, http.MethodGet, path, bytes.NewReader(nil), nil)
+		switch {
+		case err != nil:
+			lastErr = err
+		case code == http.StatusOK:
+			return b, nil
+		case code >= 500 || code == http.StatusTooManyRequests:
+			lastErr = fmt.Errorf("GET %s/%s%s: HTTP %d: %.300s", ns, svc, path, code, b)
+		default:
+			return nil, fmt.Errorf("GET %s/%s%s: HTTP %d: %.300s", ns, svc, path, code, b)
+		}
 	}
-	if code != http.StatusOK {
-		return nil, fmt.Errorf("GET %s/%s%s: HTTP %d: %.300s", ns, svc, path, code, b)
-	}
-	return b, nil
+	return nil, lastErr
 }
 
 // ---- snapshot --------------------------------------------------------------

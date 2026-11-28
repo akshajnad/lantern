@@ -159,3 +159,48 @@ Both modes run in passthrough at rest (see ADR-005) and are controlled through a
 **Decision.** `scripts/build-boutique.sh` builds all 11 services from the v0.10.7 source tag with `docker buildx --platform linux/arm64`, tags them `lantern/<svc>:v0.10.7`, and `kind load`s them. The overlay rewrites image names with kustomize `images:`. The upstream Dockerfiles already honour BuildKit's `TARGETARCH`, so no source changes are needed.
 
 **Consequences.** The first `make up` takes about 15 extra minutes; later runs use the cache. Local images also make it easy to build deliberately broken variants for `bad_rollout`.
+
+---
+
+## ADR-015: Fault mechanisms as built
+**Status:** Accepted (2026-11-28)
+
+| Class | Targets | Mechanism | Expected mitigation |
+|---|---|---|---|
+| bad_rollout | frontend, checkout, recommendation | Image bumped to `v0.10.8` **and** one `*_SERVICE_ADDR` port off by one; `change-cause: deploy X v0.10.8`. Pods pass health checks, so the bad version takes all traffic. | rollback deployment/X |
+| config_drift | frontend, checkout, recommendation, cart | Same broken address via `kubectl edit`: env only, no image change, no change-cause | rollback deployment/X |
+| oom | cart, currency, recommendation, ad, email, payment | Memory limit rolled out below the working set; the new pod crash-loops OOMKilled and the rollout sticks | rollback deployment/X |
+| cpu_throttle | frontend, productcatalog, checkout, shipping (Go) | CPU limit rolled out at 10–20m | rollback deployment/X |
+| dep_latency | redis-cart (toxiproxy), productcatalog, currency, shipping, cart (faultgate) | 400–3000 ms latency (+25% jitter) in front of the dependency | escalate service/X |
+| rate_limit | productcatalog, currency, payment, shipping, cart | faultgate returns `RESOURCE_EXHAUSTED` for 30/50/80% of calls | raise_quota service/X |
+| dns | the 6 gated services | CoreDNS `template` NXDOMAIN for X's FQDN, then the gate drops X's connections so clients re-resolve | revert_dns configmap/coredns |
+| tls_expired | frontend-edge | Edge Secret swapped to an already-expired cert, then edge connections dropped | rotate_cert secret/edge-tls |
+
+**Decoys.** A seeded 40% of incidents are preceded by a benign `v0.10.8` rollout of an unrelated service, so "the latest deploy did it" is not enough. bad_rollout differs from a decoy only by the env change, and from config_drift only by the image bump plus change-cause.
+
+**Rejected: in-place pod resize for oom/cpu (tested 2026-11-28).** In Kubernetes 1.37 the kubelet refuses to lower a memory limit below current usage (`ResizeError: cannot decrease memory limits ... below current usage`). A limit just above usage didn't OOM within 3 minutes, because the kernel reclaims page cache first. Rollouts give consistent mitigations and a visible change.
+
+**Known limitation.** oom incidents leave the old pod serving (the stuck rollout never takes traffic), so they page on OOMKilled/restarts/unavailable replicas without user-facing errors.
+
+---
+
+## ADR-016: The API server audit log is the change source
+**Status:** Accepted (2026-11-28)
+
+**Context.** `list_changes` must cover ConfigMap and Secret edits (the dns and tls faults), and Kubernetes keeps no object history for them. ReplicaSet history also misses rollbacks, because a rollback to an identical template reuses the old ReplicaSet.
+
+**Decision.** The kube-apiserver audit log (write verbs only; ConfigMap request bodies; Secret metadata only) is shipped to Loki as `service.name=k8s-audit`. The recorder diffs each audited Deployment/ConfigMap write against the pre-incident snapshot or the previous audited version. This mirrors Cloud Audit Logs, which the Phase 3 cloud adapter reads.
+
+**Consequence.** dns and tls changes are visible to the agent, as they would be to a real SRE with audit logs. Those classes are therefore "easier" than they would be without audit logs; we report per-class accuracy so this is transparent.
+
+---
+
+## ADR-017: Alerting tuned for low-volume RPCs
+**Status:** Accepted (2026-11-28)
+
+At 8 Locust users, `PaymentService/Charge` saw about 8 calls a minute. A 30% rate limit produced sparse errors, so `rate(...[2m])` flapped to zero and `for: 1m` never held. Two changes:
+
+- Load raised to 20 users. CPU headroom is large: services use 0–30m.
+- Error-ratio windows set to 3 minutes. 5 minutes was stable but made post-revert recovery about 3 minutes slower per incident, roughly 3 extra hours per 60-incident campaign.
+
+Measured detection on payment rate_limit at 30%: first alert after 1m50s (8 users, 2m window) and 2m10s (20 users, 3m window).

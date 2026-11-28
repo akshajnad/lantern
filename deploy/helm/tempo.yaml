@@ -3,8 +3,9 @@ tempo:
   reportingEnabled: false
   retention: 48h
   resources:
-    requests: {cpu: 100m, memory: 256Mi}
-    limits: {memory: 768Mi}
+    # 768Mi was OOMKilled by trace-fetch spikes while recording fixtures.
+    requests: {cpu: 100m, memory: 384Mi}
+    limits: {memory: 1536Mi}
   receivers:
     otlp:
       protocols:
