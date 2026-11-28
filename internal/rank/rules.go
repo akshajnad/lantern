@@ -50,7 +50,6 @@ type index struct {
 	first time.Time
 }
 
-
 func newIndex(fs signals.Facts) *index {
 	ix := &index{facts: fs.Facts}
 	// Anchor on alerts still firing now: a resolved alert belongs to an
