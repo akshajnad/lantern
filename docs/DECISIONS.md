@@ -210,3 +210,17 @@ At 8 Locust users, `PaymentService/Charge` saw about 8 calls a minute. A 30% rat
 - Error-ratio windows set to 3 minutes. 5 minutes was stable but made post-revert recovery about 3 minutes slower per incident, roughly 3 extra hours per 60-incident campaign.
 
 Measured detection on payment rate_limit at 30%: first alert after 1m50s (8 users, 2m window) and 2m10s (20 users, 3m window).
+
+---
+
+## ADR-018: Replay investigations start when the page arrives
+**Status:** Accepted (2026-11-28)
+
+The replay clock starts at `alert_time + 30s`. That is Alertmanager's `group_wait` (15 s) plus webhook delivery, and it also absorbs the 15 s step at which `ALERTS` firing times are recorded. Starting exactly at `alert_time`, an investigation sometimes couldn't see its own triggering alert, because the series sample landed a few seconds later. Time-to-first-hypothesis is measured from this start: from when Lantern receives the page, not from when the fault began.
+
+---
+
+## ADR-019: One filtering path for live and replay
+**Status:** Accepted (2026-11-28)
+
+The live backend fetches the requested window with the recorder's queries and delegates filtering, evidence IDs and topology to the replay backend. Live and replay therefore can't drift apart. Live change diffs compare against each object's previous audited version (6 h lookback), because there is no pre-incident snapshot live.

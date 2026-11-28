@@ -174,6 +174,24 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
    - Verify the fixtures, publish a `fixtures-v1` release asset, commit the CI subset.
    - Check the Phase 1 acceptance criteria.
 
+## Progress log
+- **2026-11-27 (Fri):**
+  - Phase 0 done.
+  - Testbed up with native arm64 images and the audit log.
+  - Cold `make up` takes 3m49s.
+- **2026-11-28 (Sat), Phase 1:**
+  - All 8 fault classes pass smoke (inject, alert, revert, clean fixture).
+  - The CI subset of 8 fixtures is committed.
+  - The 60-incident campaign started at 03:49 local.
+- **2026-11-28 (Sat), Phase 2 built ahead of schedule** (unit-tested; the accuracy table waits for the dev fixtures):
+  - obs-mcp in replay and live modes, with policy, audit and size caps.
+  - Deterministic signals and the rules ranker (baseline b).
+  - LLM adjudicator with citation validation.
+  - ADK Go graph with the L0–L3 autonomy gate.
+  - Single-prompt baseline (a).
+  - Eval harness, plus a CI replay eval on every push.
+  - Runs that need a paid LLM are blocked on a Gemini API key.
+
 ## Inputs needed from the owner
 - A Gemini API key (AI Studio); ideally also set a spend cap in AI Studio billing.
 - A GitHub repo (public?) for CI and the fixture releases.
