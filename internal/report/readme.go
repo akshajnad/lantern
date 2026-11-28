@@ -68,6 +68,7 @@ var displayName = map[string]string{
 	"lantern-ranker":               "Lantern",
 	"dump":                         "(a) single prompt",
 	"rules":                        "(b) rules only",
+	"lantern-ranker-lite":          "Lantern (flash-lite ranker)",
 	"lantern-ranker-notopo":        "Lantern, no topology",
 	"lantern-ranker-nocite":        "Lantern, no citations",
 	"lantern-local":                "Lantern (Gemma, local)",

@@ -42,6 +42,26 @@ func Template(body string) string {
 	return strings.Join(strings.Fields(s), " ")
 }
 
+// LogWindowLimit bounds each log query the extractor makes. At ~390 bytes
+// per line this keeps a result well under the MCP transport's 16 MiB frame
+// even with the SDK's text copy of structured output.
+const LogWindowLimit = 12000
+
+// coveredMinutes is the span of [from, to] that a newest-first result
+// covers: all of it, or from its oldest line if it was truncated.
+func coveredMinutes(r obs.LogResult, from, to time.Time) float64 {
+	if r.Truncated || r.TotalMatched > len(r.Lines) {
+		oldest := to
+		for _, l := range r.Lines {
+			if l.TS.Before(oldest) {
+				oldest = l.TS
+			}
+		}
+		from = oldest
+	}
+	return max(to.Sub(from).Minutes(), 0.25)
+}
+
 type tmplStat struct {
 	service, tmpl     string
 	base, recent      int
@@ -53,12 +73,22 @@ type tmplStat struct {
 // window, per service.
 func Logs(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 	bStart, _, rStart := windows(now)
-	r, err := b.Logs(ctx, obs.LogQuery{TimeRange: obs.TimeRange{Start: bStart, End: now}, Limit: 20000})
+	// Baseline and recent windows are fetched separately so a log storm in
+	// the recent window can't crowd the baseline out of a single newest-first
+	// result. If a window is truncated anyway, rates use the span its lines
+	// actually cover.
+	base, err := b.Logs(ctx, obs.LogQuery{TimeRange: obs.TimeRange{Start: bStart, End: rStart.Add(-time.Nanosecond)}, Limit: LogWindowLimit})
 	if err != nil {
 		return nil, err
 	}
+	recent, err := b.Logs(ctx, obs.LogQuery{TimeRange: obs.TimeRange{Start: rStart, End: now}, Limit: LogWindowLimit})
+	if err != nil {
+		return nil, err
+	}
+	baseMins := coveredMinutes(base, bStart, rStart)
+	recentMins := coveredMinutes(recent, rStart, now)
 	stats := map[string]*tmplStat{}
-	for _, l := range r.Lines {
+	for _, l := range append(base.Lines, recent.Lines...) {
 		if !(l.Severity == "error" || l.Severity == "warn" || l.Severity == "fatal") && !errorish.MatchString(l.Body) {
 			continue
 		}
@@ -78,8 +108,6 @@ func Logs(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 			st.first, st.sampleID, st.example = l.TS, l.ID, l.Body
 		}
 	}
-	baseMins := rStart.Sub(bStart).Minutes()
-	recentMins := RecentWindow.Minutes()
 	var out []Fact
 	for _, st := range stats {
 		if st.recent < 3 {
@@ -101,7 +129,7 @@ func Logs(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 		out = append(out, Fact{
 			Signal: sig, Service: st.service, At: st.first,
 			Strength: clamp01(recentRate / (recentRate + 3*baseRate + 1)),
-			Detail:   fmt.Sprintf("%d new lines/4m (baseline %.1f/min): %s", st.recent, baseRate, ex),
+			Detail:   fmt.Sprintf("%d new lines in %.0fm (baseline %.1f/min): %s", st.recent, recentMins, baseRate, ex),
 			Evidence: []string{st.sampleID},
 			Values:   map[string]float64{"recent": float64(st.recent), "baseline_per_min": baseRate},
 		})

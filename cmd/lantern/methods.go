@@ -41,7 +41,7 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 		defer f.Close()
 		audit = mcpserver.NewAuditor(f)
 	}
-	srv := mcpserver.New(replaybackend.New(fx), mcpserver.Options{Audit: audit, AgentMaxResultBytes: map[string]int{"lantern": 64 << 20}})
+	srv := mcpserver.New(replaybackend.New(fx), mcpserver.Options{Audit: audit, AgentMaxResultBytes: map[string]int{"lantern": 7 << 20}})
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := srv.Connect(ctx, st, nil); err != nil {
 		return eval.Investigation{}, err

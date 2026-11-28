@@ -3,6 +3,7 @@
   "roles": {
     "summarizer": {"backend": "gemini", "model": "gemini-3.1-flash-lite"},
     "ranker":     {"backend": "gemini", "model": "gemini-3.8-flash"},
+    "ranker-lite": {"backend": "gemini", "model": "gemini-3.1-flash-lite"},
     "baseline":   {"backend": "gemini", "model": "gemini-3.8-flash"},
     "local":      {"backend": "ollama", "model": "gemma4:e4b", "base_url": "http://localhost:11434/v1"}
   }

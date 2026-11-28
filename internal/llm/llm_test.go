@@ -83,3 +83,13 @@ func TestRetriesGiveUp(t *testing.T) {
 		t.Fatalf("err=%v calls=%d, want 4 attempts then failure", err, f.Calls.Load())
 	}
 }
+
+func TestHungAttemptIsRetried(t *testing.T) {
+	f := &Fake{Reply: func(string) string { return "ok" }, Hang: true}
+	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), Retries: 2, RetryBase: time.Millisecond, AttemptTimeout: 20 * time.Millisecond}
+	start := time.Now()
+	_, _, err := c.Generate(context.Background(), Request{User: "x"})
+	if err == nil || f.Calls.Load() != 3 || time.Since(start) > 2*time.Second {
+		t.Fatalf("err=%v calls=%d took=%s, want 3 timed-out attempts", err, f.Calls.Load(), time.Since(start))
+	}
+}

@@ -29,7 +29,7 @@ func TestLatestPicksNewestCompleteRun(t *testing.T) {
 	t0 := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
 	write(t, root, "a", eval.Summary{Method: "rules", Split: label.Dev, N: 40, Top1: 0.5, GeneratedAt: t0})
 	write(t, root, "b", eval.Summary{Method: "rules", Split: label.Dev, N: 40, Top1: 0.7, GeneratedAt: t0.Add(time.Hour)})
-	write(t, root, "c", eval.Summary{Method: "rules", Split: label.Dev, N: 12, Top1: 1, GeneratedAt: t0.Add(2 * time.Hour)})    // partial
+	write(t, root, "c", eval.Summary{Method: "rules", Split: label.Dev, N: 12, Top1: 1, GeneratedAt: t0.Add(2 * time.Hour)})     // partial
 	write(t, root, "d", eval.Summary{Method: "rules", Split: label.HeldOut, N: 40, Top1: 1, GeneratedAt: t0.Add(3 * time.Hour)}) // other split
 	got, err := Latest(root, "dev", 40)
 	if err != nil {

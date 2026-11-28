@@ -36,10 +36,21 @@ func (c *Client) callWithRetry(ctx context.Context, req *model.LLMRequest, u *Us
 	if base <= 0 {
 		base = 2 * time.Second
 	}
+	attemptTimeout := c.AttemptTimeout
+	if attemptTimeout <= 0 {
+		attemptTimeout = 45 * time.Second
+	}
 	var err error
 	for attempt := 0; ; attempt++ {
 		var text string
-		if text, err = c.call(ctx, req, u); err == nil || !transient(err) || attempt >= retries {
+		actx, cancel := context.WithTimeout(ctx, attemptTimeout)
+		text, err = c.call(actx, req, u)
+		hung := err != nil && actx.Err() != nil && ctx.Err() == nil
+		cancel()
+		if hung {
+			err = fmt.Errorf("attempt timed out after %s: %w", attemptTimeout, err)
+		}
+		if err == nil || !(hung || transient(err)) || attempt >= retries {
 			if err != nil && attempt > 0 {
 				err = fmt.Errorf("after %d attempts: %w", attempt+1, err)
 			}

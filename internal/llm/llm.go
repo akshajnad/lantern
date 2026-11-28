@@ -140,6 +140,9 @@ type Client struct {
 	Retries int
 	// RetryBase is the first backoff delay (default 2s, doubling, capped at 30s).
 	RetryBase time.Duration
+	// AttemptTimeout bounds one request (default 45s), so a hung connection
+	// is retried instead of eating the caller's whole budget.
+	AttemptTimeout time.Duration
 
 	mu sync.Mutex
 }
