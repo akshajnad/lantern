@@ -184,6 +184,8 @@ Both modes run in passthrough at rest (see ADR-005) and are controlled through a
 - **dns.** NXDOMAIN produced no impact on any client: grpc-go channels, and cart's StackExchange.Redis connection to redis-cart, all keep their last good address when re-resolution fails. NXDOMAIN only breaks brand-new clients. A *wrong* record (stale or misconfigured) is what breaks long-lived clients, so the fault now answers with an unallocated service IP.
 - **tls_expired.** This also first produced no impact, because Locust's `FastHttpUser` defaults to `insecure = True`. A ConfigMap-mounted wrapper locustfile now verifies certificates against the testbed CA.
 
+**oom evidence varies by runtime.** At a too-low limit, Python (recommendation, email) raises MemoryError and exits with reason `Error`. Go, Node, .NET and the JVM are OOMKilled by the kernel. The label is still `oom`, because the root cause (a memory limit below need) and the mitigation are the same. The ranker keys on the memory-limit change plus restarts, not only on `OOMKilled`.
+
 **Known limitation.** oom incidents leave the old pod serving (the stuck rollout never takes traffic), so they page on OOMKilled/restarts/unavailable replicas without user-facing errors.
 
 ---

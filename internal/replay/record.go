@@ -332,7 +332,8 @@ func (r *Recorder) changes(ctx context.Context, w Window, pre Snapshot) ([]Chang
 			return
 		}
 		o := e.ObjectRef
-		if isInfra(o.Name, nil) || o.Namespace == kube.ChaosNamespace {
+		// The load generator is test tooling, not part of the system under test.
+		if isInfra(o.Name, nil) || o.Namespace == kube.ChaosNamespace || strings.HasPrefix(o.Name, "loadgen") {
 			return
 		}
 		if o.Namespace == "kube-system" && !(o.Resource == "configmaps" && o.Name == "coredns") {
@@ -364,6 +365,10 @@ func (r *Recorder) changes(ctx context.Context, w Window, pre Snapshot) ([]Chang
 		o := e.ObjectRef
 		c := Change{TS: e.StageTimestamp.UTC(), Namespace: o.Namespace, Name: o.Name, Verb: e.Verb, User: e.User.Username, UserAgent: e.UserAgent}
 		switch {
+		case o.Resource == "deployments" && o.Subresource == "" && e.Verb == "patch":
+			// kubectl apply/patch sends a partial object; diffing it as a full
+			// Deployment would invent "removed" fields. Record it honestly.
+			c.Kind, c.Summary = "deployment", fmt.Sprintf("deployment %s patched (%s)", o.Name, e.UserAgent)
 		case o.Resource == "deployments" && o.Subresource == "":
 			c.Kind = "deployment"
 			var d appsv1.Deployment
