@@ -1,5 +1,8 @@
 bin/
-/fixtures/v*/full/
+# Full fixture sets ship as GitHub release assets (ADR-010); only
+# fixtures/ci/ is committed.
+/fixtures/v*/
+!/fixtures/ci/
 *.zst.tmp
 .env
 /eval/reports/*/raw/

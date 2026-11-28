@@ -1,0 +1,342 @@
+{
+  "taken_at": "2026-11-28T08:35:47.271439Z",
+  "services": [
+    {
+      "name": "adservice",
+      "cluster_ip": "10.96.202.137",
+      "ports": [
+        "9555/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "cartservice",
+      "cluster_ip": "10.96.163.47",
+      "ports": [
+        "7070/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "checkoutservice",
+      "cluster_ip": "10.96.83.117",
+      "ports": [
+        "5050/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "currencyservice",
+      "cluster_ip": "10.96.35.219",
+      "ports": [
+        "7000/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "emailservice",
+      "cluster_ip": "10.96.215.27",
+      "ports": [
+        "5000/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "frontend",
+      "cluster_ip": "10.96.134.211",
+      "ports": [
+        "80/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "frontend-edge",
+      "cluster_ip": "10.96.47.44",
+      "ports": [
+        "443/TCP"
+      ],
+      "type": "NodePort"
+    },
+    {
+      "name": "paymentservice",
+      "cluster_ip": "10.96.137.242",
+      "ports": [
+        "50051/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "productcatalogservice",
+      "cluster_ip": "10.96.5.16",
+      "ports": [
+        "3550/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "recommendationservice",
+      "cluster_ip": "10.96.217.107",
+      "ports": [
+        "8080/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "redis-cart",
+      "cluster_ip": "10.96.234.227",
+      "ports": [
+        "6379/TCP"
+      ],
+      "type": "ClusterIP"
+    },
+    {
+      "name": "shippingservice",
+      "cluster_ip": "10.96.42.72",
+      "ports": [
+        "50051/TCP"
+      ],
+      "type": "ClusterIP"
+    }
+  ],
+  "deployments": [
+    {
+      "name": "adservice",
+      "image": "lantern/adservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "PORT": "9555"
+      },
+      "resources": {
+        "limits.cpu": "300m",
+        "limits.memory": "300Mi",
+        "requests.cpu": "200m",
+        "requests.memory": "180Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "cartservice",
+      "image": "lantern/cartservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "REDIS_ADDR": "redis-cart:6379"
+      },
+      "resources": {
+        "limits.cpu": "300m",
+        "limits.memory": "256Mi",
+        "requests.cpu": "200m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "checkoutservice",
+      "image": "lantern/checkoutservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "CART_SERVICE_ADDR": "cartservice:7070",
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "CURRENCY_SERVICE_ADDR": "currencyservice:7000",
+        "EMAIL_SERVICE_ADDR": "emailservice:5000",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "checkoutservice",
+        "PAYMENT_SERVICE_ADDR": "paymentservice:50051",
+        "PORT": "5050",
+        "PRODUCT_CATALOG_SERVICE_ADDR": "productcatalogservice:3550",
+        "SHIPPING_SERVICE_ADDR": "shippingservice:50051"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "128Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "5"
+    },
+    {
+      "name": "currencyservice",
+      "image": "lantern/currencyservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "currencyservice",
+        "PORT": "7000"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "256Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "emailservice",
+      "image": "lantern/emailservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "emailservice",
+        "PORT": "8080"
+      },
+      "resources": {
+        "limits.cpu": "500m",
+        "limits.memory": "256Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "frontend",
+      "image": "lantern/frontend:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "AD_SERVICE_ADDR": "adservice:9555",
+        "CART_SERVICE_ADDR": "cartservice:7070",
+        "CHECKOUT_SERVICE_ADDR": "checkoutservice:5050",
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "CURRENCY_SERVICE_ADDR": "currencyservice:7000",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "frontend",
+        "PORT": "8080",
+        "PRODUCT_CATALOG_SERVICE_ADDR": "productcatalogservice:3550",
+        "RECOMMENDATION_SERVICE_ADDR": "recommendationservice:8080",
+        "SHIPPING_SERVICE_ADDR": "shippingservice:50051",
+        "SHOPPING_ASSISTANT_SERVICE_ADDR": "shoppingassistantservice:80"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "128Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "3"
+    },
+    {
+      "name": "loadgenerator",
+      "image": "lantern/loadgenerator:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "FRONTEND_ADDR": "frontend-edge.boutique.svc:443",
+        "RATE": "1",
+        "SSL_CERT_FILE": "/etc/edge-ca/ca.crt",
+        "USERS": "20"
+      },
+      "resources": {
+        "limits.cpu": "1",
+        "limits.memory": "512Mi",
+        "requests.cpu": "300m",
+        "requests.memory": "256Mi"
+      },
+      "revision": "4"
+    },
+    {
+      "name": "paymentservice",
+      "image": "lantern/paymentservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "paymentservice",
+        "PORT": "50051"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "256Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "productcatalogservice",
+      "image": "lantern/productcatalogservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "productcatalogservice",
+        "PORT": "3550"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "128Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "recommendationservice",
+      "image": "lantern/recommendationservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "recommendationservice",
+        "PORT": "8080",
+        "PRODUCT_CATALOG_SERVICE_ADDR": "productcatalogservice:3550"
+      },
+      "resources": {
+        "limits.cpu": "500m",
+        "limits.memory": "450Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "220Mi"
+      },
+      "revision": "9"
+    },
+    {
+      "name": "redis-cart",
+      "image": "redis:alpine",
+      "replicas": 1,
+      "env": {},
+      "resources": {
+        "limits.cpu": "125m",
+        "limits.memory": "256Mi",
+        "requests.cpu": "70m",
+        "requests.memory": "200Mi"
+      },
+      "revision": "1"
+    },
+    {
+      "name": "shippingservice",
+      "image": "lantern/shippingservice:v0.10.7",
+      "replicas": 1,
+      "env": {
+        "COLLECTOR_SERVICE_ADDR": "otel-gateway-opentelemetry-collector.observability.svc:4317",
+        "DISABLE_PROFILER": "1",
+        "ENABLE_PROFILER": "0",
+        "ENABLE_TRACING": "1",
+        "OTEL_SERVICE_NAME": "shippingservice",
+        "PORT": "50051"
+      },
+      "resources": {
+        "limits.cpu": "200m",
+        "limits.memory": "128Mi",
+        "requests.cpu": "100m",
+        "requests.memory": "64Mi"
+      },
+      "revision": "1"
+    }
+  ],
+  "configmaps": {
+    "boutique/edge-ca/ca.crt": "-----BEGIN CERTIFICATE-----\nMIIBqTCCAU6gAwIBAgIQDxod+68lqY61RI6mziX23jAKBggqhkjOPQQDAjA0MRAw\nDgYDVQQKEwdMYW50ZXJuMSAwHgYDVQQDExdMYW50ZXJuIFRlc3RiZWQgRWRnZSBD\nQTAeFw0yNTExMjgwNDU5MzBaFw0zMTExMjcwNDU5MzBaMDQxEDAOBgNVBAoTB0xh\nbnRlcm4xIDAeBgNVBAMTF0xhbnRlcm4gVGVzdGJlZCBFZGdlIENBMFkwEwYHKoZI\nzj0CAQYIKoZIzj0DAQcDQgAERYOFVatFUotg+1zW+zpcsOeTUfcd+ZPPBN8fJ77M\nXQZJk2oAg7KomPeDmdMrsk/S5eDq/iMWVfnWjKEn2ChcYaNCMEAwDgYDVR0PAQH/\nBAQDAgEGMA8GA1UdEwEB/wQFMAMBAf8wHQYDVR0OBBYEFA+I037T+wIlbVPs/oPG\n0GA6XcGkMAoGCCqGSM49BAMCA0kAMEYCIQDVtdcX/UxyESr2dloWeJllzkqN+87P\nQXo2O4S42PBTqgIhAKhbJvYhgC4No3Ts6DZkFzEFVZ7f2PFYtiXmvSDSgTh4\n-----END CERTIFICATE-----\n",
+    "boutique/loadgen-locustfile/lantern_locustfile.py": "import sys\nsys.path.insert(0, \"/loadgen\")\nimport locustfile as upstream  # noqa: E402\n\n\nclass WebsiteUser(upstream.WebsiteUser):\n    insecure = False  # verify against SSL_CERT_FILE (the testbed edge CA)\n",
+    "kube-system/coredns/Corefile": ".:53 {\n    errors\n    health {\n       lameduck 5s\n    }\n    ready\n    kubernetes cluster.local in-addr.arpa ip6.arpa {\n       pods insecure\n       fallthrough in-addr.arpa ip6.arpa\n       ttl 30\n    }\n    prometheus :9153\n    forward . /etc/resolv.conf {\n       max_concurrent 1000\n    }\n    cache 30 {\n       disable success cluster.local\n       disable denial cluster.local\n    }\n    loop\n    reload\n    loadbalance\n}\n"
+  }
+}

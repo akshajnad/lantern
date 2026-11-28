@@ -1,0 +1,144 @@
+[
+  {
+    "ts": "2026-11-28T05:40:53.848391Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "cause": "deploy recommendationservice v0.10.8",
+    "summary": "deployment recommendationservice updated: image lantern/recommendationservice:v0.10.7 -\u003e lantern/recommendationservice:v0.10.8; env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3550\" -\u003e \"productcatalogservice:3551\"",
+    "diff": [
+      "image lantern/recommendationservice:v0.10.7 -\u003e lantern/recommendationservice:v0.10.8",
+      "env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3550\" -\u003e \"productcatalogservice:3551\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T05:43:05.906537Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: image lantern/recommendationservice:v0.10.8 -\u003e lantern/recommendationservice:v0.10.7; env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3551\" -\u003e \"productcatalogservice:3550\"",
+    "diff": [
+      "image lantern/recommendationservice:v0.10.8 -\u003e lantern/recommendationservice:v0.10.7",
+      "env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3551\" -\u003e \"productcatalogservice:3550\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T05:49:55.365738Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: resources.limits.memory \"450Mi\" -\u003e \"48Mi\"; resources.requests.memory \"220Mi\" -\u003e \"48Mi\"",
+    "diff": [
+      "resources.limits.memory \"450Mi\" -\u003e \"48Mi\"",
+      "resources.requests.memory \"220Mi\" -\u003e \"48Mi\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T05:52:05.429166Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: resources.limits.memory \"48Mi\" -\u003e \"450Mi\"; resources.requests.memory \"48Mi\" -\u003e \"220Mi\"",
+    "diff": [
+      "resources.limits.memory \"48Mi\" -\u003e \"450Mi\"",
+      "resources.requests.memory \"48Mi\" -\u003e \"220Mi\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T05:58:26.315817Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "checkoutservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment checkoutservice updated: resources.limits.cpu \"200m\" -\u003e \"15m\"; resources.requests.cpu \"100m\" -\u003e \"15m\"",
+    "diff": [
+      "resources.limits.cpu \"200m\" -\u003e \"15m\"",
+      "resources.requests.cpu \"100m\" -\u003e \"15m\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:00:59.821646Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "checkoutservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment checkoutservice updated: resources.limits.cpu \"15m\" -\u003e \"200m\"; resources.requests.cpu \"15m\" -\u003e \"100m\"",
+    "diff": [
+      "resources.limits.cpu \"15m\" -\u003e \"200m\"",
+      "resources.requests.cpu \"15m\" -\u003e \"100m\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:03:34.857216Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "cause": "deploy recommendationservice v0.10.8",
+    "summary": "deployment recommendationservice updated: image lantern/recommendationservice:v0.10.7 -\u003e lantern/recommendationservice:v0.10.8; env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3550\" -\u003e \"productcatalogservice:3551\"",
+    "diff": [
+      "image lantern/recommendationservice:v0.10.7 -\u003e lantern/recommendationservice:v0.10.8",
+      "env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3550\" -\u003e \"productcatalogservice:3551\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:05:46.912167Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: image lantern/recommendationservice:v0.10.8 -\u003e lantern/recommendationservice:v0.10.7; env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3551\" -\u003e \"productcatalogservice:3550\"",
+    "diff": [
+      "image lantern/recommendationservice:v0.10.8 -\u003e lantern/recommendationservice:v0.10.7",
+      "env.PRODUCT_CATALOG_SERVICE_ADDR \"productcatalogservice:3551\" -\u003e \"productcatalogservice:3550\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:12:41.112129Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: resources.limits.memory \"450Mi\" -\u003e \"48Mi\"; resources.requests.memory \"220Mi\" -\u003e \"48Mi\"",
+    "diff": [
+      "resources.limits.memory \"450Mi\" -\u003e \"48Mi\"",
+      "resources.requests.memory \"220Mi\" -\u003e \"48Mi\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:14:51.185809Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "recommendationservice",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment recommendationservice updated: resources.limits.memory \"48Mi\" -\u003e \"450Mi\"; resources.requests.memory \"48Mi\" -\u003e \"220Mi\"",
+    "diff": [
+      "resources.limits.memory \"48Mi\" -\u003e \"450Mi\"",
+      "resources.requests.memory \"48Mi\" -\u003e \"220Mi\""
+    ]
+  }
+]

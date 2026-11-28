@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "incident_id": "inc_175e74bfe38d",
+  "recorded_at": "2026-11-28T08:31:02.00462Z",
+  "window": {
+    "start": "2026-11-28T08:17:19Z",
+    "end": "2026-11-28T08:30:17Z"
+  },
+  "alert_time": "2026-11-28T08:26:57.822895Z",
+  "files": {
+    "alerts.json": {
+      "sha256": "fbac2a28b6a25035939b50065f8f761db95073e3d8aa20e8b7a3da9034185085",
+      "bytes": 325,
+      "records": 1
+    },
+    "changes.json": {
+      "sha256": "b393c209c23a716a10c3394452d7101bfe43c65b54369923fc38a193981e5eb0",
+      "bytes": 2975,
+      "records": 5
+    },
+    "events.jsonl.zst": {
+      "sha256": "6fb8543883dafcc2ed0934866b8b3f775231f5b0933add08bf502e9e84944cbd",
+      "bytes": 9,
+      "records": 0
+    },
+    "logs.jsonl.zst": {
+      "sha256": "28c671546caabe7d6fe85f5fa82c01c23da3d939eca3307ac76ca94ca5be6291",
+      "bytes": 798010,
+      "records": 35618
+    },
+    "metrics.jsonl.zst": {
+      "sha256": "b2a3ab69b2efd485e8374709afcc790caa40836c1026a7459452bdbb58591384",
+      "bytes": 28368,
+      "records": 173
+    },
+    "snapshot.json": {
+      "sha256": "fd9c3cf179e645b9d4a3bf21607be06b4e1087216d4c2e37c290cd774f5245bf",
+      "bytes": 10344,
+      "records": 24
+    },
+    "traces.jsonl.zst": {
+      "sha256": "9e1b598b818e1ed920093d62c25e0fb82a533c6a81b9bf85d1360f3449579592",
+      "bytes": 54198,
+      "records": 1541
+    }
+  },
+  "recorder": "lantern-recorder/1"
+}

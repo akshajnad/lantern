@@ -1,0 +1,65 @@
+[
+  {
+    "name": "ServiceLatencyP95High",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "ServiceLatencyP95High",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:02:01Z",
+    "resolved_at": "2026-11-28T06:02:31Z",
+    "summary": "ServiceLatencyP95High on checkoutservice"
+  },
+  {
+    "name": "PodRestarting",
+    "service": "recommendationservice",
+    "labels": {
+      "alertname": "PodRestarting",
+      "namespace": "boutique",
+      "pod": "recommendationservice-7769c57775-mhqqj",
+      "service": "recommendationservice",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:04:46Z",
+    "summary": "PodRestarting on recommendationservice"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.RecommendationService/ListRecommendations"
+    },
+    "firing_at": "2026-11-28T06:05:46Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.RecommendationService/ListRecommendations)"
+  },
+  {
+    "name": "FrontendTrafficDrop",
+    "service": "frontend",
+    "labels": {
+      "alertname": "FrontendTrafficDrop",
+      "service": "frontend",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:06:46Z",
+    "resolved_at": "2026-11-28T06:06:46Z",
+    "summary": "FrontendTrafficDrop on frontend"
+  },
+  {
+    "name": "ServiceLatencyP95High",
+    "service": "frontend",
+    "labels": {
+      "alertname": "ServiceLatencyP95High",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:06:46Z",
+    "summary": "ServiceLatencyP95High on frontend"
+  }
+]

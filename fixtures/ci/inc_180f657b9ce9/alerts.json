@@ -1,0 +1,92 @@
+[
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.CheckoutService/PlaceOrder"
+    },
+    "firing_at": "2026-11-28T06:59:21Z",
+    "resolved_at": "2026-11-28T06:59:21Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.CheckoutService/PlaceOrder)"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.CheckoutService/PlaceOrder"
+    },
+    "firing_at": "2026-11-28T07:03:36Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.CheckoutService/PlaceOrder)"
+  },
+  {
+    "name": "ServiceErrorRateHigh",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "ServiceErrorRateHigh",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T07:03:36Z",
+    "summary": "ServiceErrorRateHigh on checkoutservice"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page",
+      "span_name": "hipstershop.ShippingService/GetQuote"
+    },
+    "firing_at": "2026-11-28T07:03:51Z",
+    "summary": "DependencyErrorRateHigh on checkoutservice (hipstershop.ShippingService/GetQuote)"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.ShippingService/GetQuote"
+    },
+    "firing_at": "2026-11-28T07:03:51Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.ShippingService/GetQuote)"
+  },
+  {
+    "name": "ServiceErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "ServiceErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T07:04:21Z",
+    "summary": "ServiceErrorRateHigh on frontend"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page",
+      "span_name": "hipstershop.ShippingService/ShipOrder"
+    },
+    "firing_at": "2026-11-28T07:06:06Z",
+    "summary": "DependencyErrorRateHigh on checkoutservice (hipstershop.ShippingService/ShipOrder)"
+  }
+]

@@ -1,0 +1,14 @@
+[
+  {
+    "name": "FrontendTrafficDrop",
+    "service": "frontend",
+    "labels": {
+      "alertname": "FrontendTrafficDrop",
+      "service": "frontend",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T08:26:49Z",
+    "resolved_at": "2026-11-28T08:29:19Z",
+    "summary": "FrontendTrafficDrop on frontend"
+  }
+]

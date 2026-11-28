@@ -1,0 +1,94 @@
+[
+  {
+    "name": "ContainerCPUThrottled",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "ContainerCPUThrottled",
+      "namespace": "boutique",
+      "pod": "checkoutservice-7bf9bb9c8-2bhhv",
+      "service": "checkoutservice",
+      "severity": "ticket"
+    },
+    "firing_at": "2026-11-28T06:23:58Z",
+    "resolved_at": "2026-11-28T06:26:43Z",
+    "summary": "ContainerCPUThrottled on checkoutservice"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page",
+      "span_name": "hipstershop.PaymentService/Charge"
+    },
+    "firing_at": "2026-11-28T06:24:43Z",
+    "resolved_at": "2026-11-28T06:24:43Z",
+    "summary": "DependencyErrorRateHigh on checkoutservice (hipstershop.PaymentService/Charge)"
+  },
+  {
+    "name": "ServiceErrorRateHigh",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "ServiceErrorRateHigh",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:24:43Z",
+    "resolved_at": "2026-11-28T06:24:43Z",
+    "summary": "ServiceErrorRateHigh on checkoutservice"
+  },
+  {
+    "name": "ServiceLatencyP95High",
+    "service": "checkoutservice",
+    "labels": {
+      "alertname": "ServiceLatencyP95High",
+      "service": "checkoutservice",
+      "service_name": "checkoutservice",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:24:58Z",
+    "resolved_at": "2026-11-28T06:26:58Z",
+    "summary": "ServiceLatencyP95High on checkoutservice"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.CartService/AddItem"
+    },
+    "firing_at": "2026-11-28T06:31:28Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.CartService/AddItem)"
+  },
+  {
+    "name": "DependencyErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "DependencyErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page",
+      "span_name": "hipstershop.CartService/GetCart"
+    },
+    "firing_at": "2026-11-28T06:31:28Z",
+    "summary": "DependencyErrorRateHigh on frontend (hipstershop.CartService/GetCart)"
+  },
+  {
+    "name": "ServiceErrorRateHigh",
+    "service": "frontend",
+    "labels": {
+      "alertname": "ServiceErrorRateHigh",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "page"
+    },
+    "firing_at": "2026-11-28T06:31:28Z",
+    "summary": "ServiceErrorRateHigh on frontend"
+  }
+]

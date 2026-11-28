@@ -1,0 +1,108 @@
+[
+  {
+    "ts": "2026-11-28T08:13:51.44484Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "loadgenerator",
+    "verb": "patch",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64) kubernetes/f81a9c5",
+    "summary": "deployment loadgenerator updated: image lantern/loadgenerator:v0.10.7 -\u003e ; replicas 1 -\u003e 0; env.FRONTEND_ADDR removed (was \"frontend-edge.boutique.svc:443\"); env.RATE removed (was \"1\"); env.REQUESTS_CA_BUNDLE added = \"\"; env.USERS removed (was \"20\"); resources.limits.cpu removed (was \"1\"); resources.limits.memory removed (was \"512Mi\"); resources.requests.cpu removed (was \"300m\"); resources.requests.memory removed (was \"256Mi\")",
+    "diff": [
+      "image lantern/loadgenerator:v0.10.7 -\u003e ",
+      "replicas 1 -\u003e 0",
+      "env.FRONTEND_ADDR removed (was \"frontend-edge.boutique.svc:443\")",
+      "env.RATE removed (was \"1\")",
+      "env.REQUESTS_CA_BUNDLE added = \"\"",
+      "env.USERS removed (was \"20\")",
+      "resources.limits.cpu removed (was \"1\")",
+      "resources.limits.memory removed (was \"512Mi\")",
+      "resources.requests.cpu removed (was \"300m\")",
+      "resources.requests.memory removed (was \"256Mi\")"
+    ]
+  },
+  {
+    "ts": "2026-11-28T08:16:01.216336Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: +     template IN ANY boutique.svc.cluster.local {",
+      "Corefile: +         match \"^redis-cart\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: +         rcode NXDOMAIN",
+      "Corefile: +         fallthrough"
+    ]
+  },
+  {
+    "ts": "2026-11-28T08:21:51.986693Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: -     template IN ANY boutique.svc.cluster.local {",
+      "Corefile: -         match \"^redis-cart\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: -         rcode NXDOMAIN",
+      "Corefile: -         fallthrough"
+    ]
+  },
+  {
+    "ts": "2026-11-28T08:24:22.405447Z",
+    "kind": "secret",
+    "namespace": "boutique",
+    "name": "edge-tls",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "secret boutique/edge-tls update (contents not recorded)"
+  },
+  {
+    "ts": "2026-11-28T08:27:57.872078Z",
+    "kind": "secret",
+    "namespace": "boutique",
+    "name": "edge-tls",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "secret boutique/edge-tls update (contents not recorded)"
+  },
+  {
+    "ts": "2026-11-28T08:35:47.331429Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: +     template IN A boutique.svc.cluster.local {",
+      "Corefile: +         match \"^productcatalogservice\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: +         answer \"{{ .Name }} 5 IN A 10.96.200.17\"",
+      "Corefile: +         fallthrough"
+    ]
+  },
+  {
+    "ts": "2026-11-28T08:38:27.601148Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: -     template IN A boutique.svc.cluster.local {",
+      "Corefile: -         match \"^productcatalogservice\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: -         answer \"{{ .Name }} 5 IN A 10.96.200.17\"",
+      "Corefile: -         fallthrough"
+    ]
+  }
+]

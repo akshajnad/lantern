@@ -1,0 +1,80 @@
+[
+  {
+    "ts": "2026-11-28T06:29:04.641812Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "frontend",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment frontend updated: env.CART_SERVICE_ADDR \"cartservice:7070\" -\u003e \"cartservice:7071\"",
+    "diff": [
+      "env.CART_SERVICE_ADDR \"cartservice:7070\" -\u003e \"cartservice:7071\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:32:27.161097Z",
+    "kind": "deployment",
+    "namespace": "boutique",
+    "name": "frontend",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "deployment frontend updated: env.CART_SERVICE_ADDR \"cartservice:7071\" -\u003e \"cartservice:7070\"",
+    "diff": [
+      "env.CART_SERVICE_ADDR \"cartservice:7071\" -\u003e \"cartservice:7070\""
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:44:58.07092Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: +     template IN ANY boutique.svc.cluster.local {",
+      "Corefile: +         match \"^paymentservice\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: +         rcode NXDOMAIN",
+      "Corefile: +         fallthrough"
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:50:28.930089Z",
+    "kind": "configmap",
+    "namespace": "kube-system",
+    "name": "coredns",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "configmap kube-system/coredns update",
+    "diff": [
+      "Corefile: -     template IN ANY boutique.svc.cluster.local {",
+      "Corefile: -         match \"^paymentservice\\.boutique\\.svc\\.cluster\\.local\\.$\"",
+      "Corefile: -         rcode NXDOMAIN",
+      "Corefile: -         fallthrough"
+    ]
+  },
+  {
+    "ts": "2026-11-28T06:53:04.546649Z",
+    "kind": "secret",
+    "namespace": "boutique",
+    "name": "edge-tls",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "secret boutique/edge-tls update (contents not recorded)"
+  },
+  {
+    "ts": "2026-11-28T06:59:00.655151Z",
+    "kind": "secret",
+    "namespace": "boutique",
+    "name": "edge-tls",
+    "verb": "update",
+    "user": "kubernetes-admin",
+    "user_agent": "kubectl/v1.37.3 (darwin/arm64)",
+    "summary": "secret boutique/edge-tls update (contents not recorded)"
+  }
+]
