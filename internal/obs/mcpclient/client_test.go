@@ -30,7 +30,7 @@ func TestSignalsOverMCPMatchDirect(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		clock := replaybackend.WithClock(func() time.Time { return fx.Manifest.AlertTime })
+		clock := replaybackend.WithClock(func() time.Time { return replaybackend.InvestigationStart(fx) })
 		direct, err := signals.All(ctx, replaybackend.New(fx, clock))
 		if err != nil {
 			t.Fatal(err)

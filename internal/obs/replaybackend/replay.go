@@ -32,12 +32,20 @@ type Option func(*Backend)
 // WithClock overrides the investigation clock (tests, deterministic evals).
 func WithClock(f func() time.Time) Option { return func(b *Backend) { b.clock = f } }
 
-// New wraps a loaded fixture.
+// PageDelay is how long after an alert fires its page reaches Lantern:
+// Alertmanager's group_wait (15s) plus webhook delivery. It also absorbs the
+// 15s step at which alert firing times were recorded.
+const PageDelay = 30 * time.Second
+
+// InvestigationStart is when a replayed investigation begins.
+func InvestigationStart(fx *replay.Fixture) time.Time { return fx.Manifest.AlertTime.Add(PageDelay) }
+
+// New wraps a loaded fixture. The clock starts when the page arrives.
 func New(fx *replay.Fixture, opts ...Option) *Backend {
 	b := &Backend{fx: fx, ipSvc: map[string]string{}}
 	start := time.Now()
 	b.clock = func() time.Time {
-		t := fx.Manifest.AlertTime.Add(time.Since(start))
+		t := InvestigationStart(fx).Add(time.Since(start))
 		if t.After(fx.Manifest.Window.End) {
 			t = fx.Manifest.Window.End
 		}

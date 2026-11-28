@@ -26,7 +26,7 @@ func TestCIFixtures(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b := replaybackend.New(fx, replaybackend.WithClock(func() time.Time { return fx.Manifest.AlertTime }))
+		b := replaybackend.New(fx, replaybackend.WithClock(func() time.Time { return replaybackend.InvestigationStart(fx) }))
 		fs, err := signals.All(context.Background(), b)
 		if err != nil {
 			t.Fatal(err)

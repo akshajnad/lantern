@@ -165,8 +165,8 @@ func TestFiltersAndErrors(t *testing.T) {
 func TestClockAdvancesButCapsAtWindowEnd(t *testing.T) {
 	fx := loadAll(t)[0]
 	b := New(fx)
-	if d := b.Now().Sub(fx.Manifest.AlertTime); d < 0 || d > time.Second {
-		t.Fatalf("clock should start at alert time, off by %s", d)
+	if d := b.Now().Sub(InvestigationStart(fx)); d < 0 || d > time.Second {
+		t.Fatalf("clock should start when the page arrives, off by %s", d)
 	}
 	late := New(fx, WithClock(func() time.Time { return fx.Manifest.Window.End }))
 	if !late.Now().Equal(fx.Manifest.Window.End) {
