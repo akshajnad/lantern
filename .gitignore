@@ -1,0 +1,6 @@
+bin/
+/fixtures/v*/full/
+*.zst.tmp
+.env
+/eval/reports/*/raw/
+/eval/cache/

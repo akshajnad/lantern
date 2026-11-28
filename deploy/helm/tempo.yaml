@@ -1,0 +1,17 @@
+# grafana-community/tempo 3.2.1 (Tempo 3.1.1), single binary, local storage.
+tempo:
+  reportingEnabled: false
+  retention: 48h
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: "0.0.0.0:4317"
+        http:
+          endpoint: "0.0.0.0:4318"
+persistence:
+  enabled: true
+  size: 5Gi

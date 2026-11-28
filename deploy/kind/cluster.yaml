@@ -1,0 +1,23 @@
+# kind cluster for the Lantern testbed. One control plane + one worker keeps
+# overhead low while still giving the scheduler (and OOM/CPU faults) a real node.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: lantern
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: ClusterConfiguration
+        controllerManager:
+          extraArgs:
+            bind-address: "0.0.0.0"
+        scheduler:
+          extraArgs:
+            bind-address: "0.0.0.0"
+  - role: worker
+    extraPortMappings:
+      # Grafana / Prometheus / Alertmanager / Loki / Tempo are reached via
+      # kubectl port-forward (scripts/forward.sh); only the shop edge is mapped.
+      - containerPort: 30443
+        hostPort: 8443
+        protocol: TCP

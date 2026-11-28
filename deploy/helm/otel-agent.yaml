@@ -1,0 +1,39 @@
+# open-telemetry/opentelemetry-collector 0.183.2, DaemonSet: pod logs -> Loki.
+mode: daemonset
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+presets:
+  logsCollection:
+    enabled: true
+    storeCheckpoints: true
+  kubernetesAttributes:
+    enabled: true
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {memory: 256Mi}
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp: null
+  processors:
+    # Only ship logs from the app and Lantern's own namespace.
+    filter/namespaces:
+      error_mode: ignore
+      logs:
+        log_record:
+          - 'resource.attributes["k8s.namespace.name"] != "boutique" and resource.attributes["k8s.namespace.name"] != "lantern"'
+  exporters:
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc:3100/otlp
+  service:
+    pipelines:
+      logs:
+        receivers: [filelog]
+        processors: [memory_limiter, k8sattributes, filter/namespaces, batch]
+        exporters: [otlphttp/loki]
+      metrics: null
+      traces: null

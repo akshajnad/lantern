@@ -1,0 +1,71 @@
+# open-telemetry/opentelemetry-collector 0.183.2, single-replica Deployment.
+#  - OTLP spans from the app      -> Tempo
+#  - spanmetrics (RED per service) -> Prometheus OTLP receiver
+#  - servicegraph (call edges)     -> Prometheus OTLP receiver
+#  - Kubernetes events             -> Loki
+# One replica on purpose: spanmetrics is stateful and must see every span once.
+mode: deployment
+replicaCount: 1
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+presets:
+  kubernetesAttributes:
+    enabled: true
+  kubernetesEvents:
+    enabled: true
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 384Mi}
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+  connectors:
+    spanmetrics:
+      histogram:
+        explicit:
+          buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2500ms, 5s, 10s]
+      dimensions:
+        - name: rpc.grpc.status_code
+        - name: http.response.status_code
+      metrics_flush_interval: 15s
+    servicegraph:
+      latency_histogram_buckets: [10ms, 50ms, 100ms, 500ms, 1s, 5s]
+      dimensions: [rpc.grpc.status_code]
+      store:
+        ttl: 10s
+        max_items: 5000
+  processors:
+    resource/events:
+      attributes:
+        - key: service.name
+          value: k8s-events
+          action: upsert
+  exporters:
+    otlp/tempo:
+      endpoint: tempo.observability.svc:4317
+      tls:
+        insecure: true
+    otlphttp/prometheus:
+      endpoint: http://kps-prometheus.observability.svc:9090/api/v1/otlp
+      tls:
+        insecure: true
+    otlphttp/loki:
+      endpoint: http://loki.observability.svc:3100/otlp
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, batch]
+        exporters: [otlp/tempo, spanmetrics, servicegraph]
+      metrics:
+        receivers: [spanmetrics, servicegraph]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/prometheus]
+      logs:
+        receivers: [k8sobjects]
+        processors: [memory_limiter, resource/events, batch]
+        exporters: [otlphttp/loki]

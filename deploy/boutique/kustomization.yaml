@@ -1,0 +1,182 @@
+# Online Boutique v0.10.7 overlay for the Lantern testbed.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique
+resources:
+  - namespace.yaml
+  - upstream/kubernetes-manifests.yaml
+patches:
+  # No cloud LB on kind; the shop is reached through the TLS edge instead.
+  - target: {kind: Service, name: frontend-external}
+    patch: |-
+      $patch: delete
+      apiVersion: v1
+      kind: Service
+      metadata:
+        name: frontend-external
+  # Steady background load. Kept modest so a 6-CPU VM has headroom for faults.
+  - target: {kind: Deployment, name: loadgenerator}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/1/value
+        value: "8"
+  - target: {kind: Deployment, name: checkoutservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: checkoutservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: checkoutservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: currencyservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: currencyservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: currencyservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: emailservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: emailservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: emailservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: frontend}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: frontend
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: frontend
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: paymentservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: paymentservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: paymentservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: productcatalogservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: productcatalogservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: productcatalogservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: recommendationservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: recommendationservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: recommendationservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
+  - target: {kind: Deployment, name: shippingservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: shippingservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                env:
+                  - name: ENABLE_TRACING
+                    value: "1"
+                  - name: COLLECTOR_SERVICE_ADDR
+                    value: otel-gateway-opentelemetry-collector.observability.svc:4317
+                  - name: OTEL_SERVICE_NAME
+                    value: shippingservice
+                  - name: ENABLE_PROFILER
+                    value: "0"
