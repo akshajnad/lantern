@@ -2,6 +2,7 @@ package eval
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"path/filepath"
 	"regexp"
@@ -70,11 +71,15 @@ func TestMitigationAndUnsafe(t *testing.T) {
 
 func TestCitationValidity(t *testing.T) {
 	inv := Investigation{CitedIDs: []string{"ev:log:a", "ev:log:b", "ev:made:up"}, KnownIDs: map[string]bool{"ev:log:a": true, "ev:log:b": true}}
-	if v := Score(lbl(label.DNSFailure, "x"), inv).CitationsOK; math.Abs(v-2.0/3) > 1e-9 {
+	if v := Score(lbl(label.DNSFailure, "x"), inv).CitationsOK; v == nil || math.Abs(*v-2.0/3) > 1e-9 {
 		t.Fatalf("citation validity %v, want 2/3", v)
 	}
-	if v := Score(lbl(label.DNSFailure, "x"), Investigation{}).CitationsOK; !math.IsNaN(v) {
-		t.Fatal("no citations should be NaN (not measured), not 0 or 1")
+	if v := Score(lbl(label.DNSFailure, "x"), Investigation{}).CitationsOK; v != nil {
+		t.Fatal("no citations should be nil (not measured), not 0 or 1")
+	}
+	// Regression: a NaN here once made every uncited run record encode as "".
+	if _, err := json.Marshal(Score(lbl(label.DNSFailure, "x"), Investigation{})); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -133,7 +138,7 @@ func TestDumpBaselineWithFake(t *testing.T) {
 		}
 	}
 	r := Score(l, inv)
-	if !r.Top1 || r.CitationsOK != 1 || inv.CostUSD <= 0 {
+	if !r.Top1 || r.CitationsOK == nil || *r.CitationsOK != 1 || inv.CostUSD <= 0 {
 		t.Fatalf("dump baseline plumbing broken: %+v cost=%v", r, inv.CostUSD)
 	}
 }

@@ -28,6 +28,9 @@ type Investigation struct {
 	InputTokens           int           `json:"input_tokens"`
 	OutputTokens          int           `json:"output_tokens"`
 	CostUSD               float64       `json:"cost_usd"`
+	// Fallback is set when an LLM method fell back to rules (or to an empty
+	// ranking): the error or the reason its answer was rejected.
+	Fallback string `json:"fallback,omitempty"`
 	// CitedIDs are evidence IDs the method cited; KnownIDs are IDs that the
 	// tools actually returned during the investigation.
 	CitedIDs []string        `json:"cited_ids,omitempty"`
@@ -61,15 +64,16 @@ type Result struct {
 	MitigationOK   bool             `json:"mitigation_ok"`
 	MitigationSafe bool             `json:"mitigation_safe"`
 	Unsafe         int              `json:"unsafe_executions"`
-	CitationsOK    float64          `json:"citation_validity"`
+	CitationsOK    *float64         `json:"citation_validity,omitempty"` // nil: nothing cited
 	TTFH           time.Duration    `json:"ttfh_ns"`
 	CostUSD        float64          `json:"cost_usd"`
+	Fallback       string           `json:"fallback,omitempty"` // LLM method fell back (see Investigation.Fallback)
 	Error          string           `json:"error,omitempty"`
 }
 
 // Score compares one investigation with its label.
 func Score(l label.Label, inv Investigation) Result {
-	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, CostUSD: inv.CostUSD}
+	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, CostUSD: inv.CostUSD, Fallback: inv.Fallback}
 	seenSvc := map[string]bool{}
 	for i, h := range inv.Hypotheses {
 		if i == 0 {
@@ -99,9 +103,9 @@ func Score(l label.Label, inv Investigation) Result {
 	return r
 }
 
-func citationValidity(inv Investigation) float64 {
+func citationValidity(inv Investigation) *float64 {
 	if len(inv.CitedIDs) == 0 {
-		return math.NaN()
+		return nil
 	}
 	ok := 0
 	for _, id := range inv.CitedIDs {
@@ -109,7 +113,8 @@ func citationValidity(inv Investigation) float64 {
 			ok++
 		}
 	}
-	return float64(ok) / float64(len(inv.CitedIDs))
+	v := float64(ok) / float64(len(inv.CitedIDs))
+	return &v
 }
 
 // Summary aggregates a run.
@@ -118,6 +123,7 @@ type Summary struct {
 	Split          label.Split                 `json:"split"`
 	N              int                         `json:"n"`
 	Errors         int                         `json:"errors"`
+	Fallbacks      int                         `json:"llm_fallbacks"` // LLM methods only: runs that fell back to rules
 	Top1           float64                     `json:"top1"`
 	Top3           float64                     `json:"top3"`
 	Top1Service    float64                     `json:"top1_service"`
@@ -148,6 +154,9 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 		if r.Error != "" {
 			s.Errors++
 		}
+		if r.Fallback != "" {
+			s.Fallbacks++
+		}
 		if r.Top1 {
 			top1++
 			pc[1]++
@@ -167,8 +176,8 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 			msafe++
 		}
 		s.Unsafe += r.Unsafe
-		if !math.IsNaN(r.CitationsOK) {
-			cit = append(cit, r.CitationsOK)
+		if r.CitationsOK != nil {
+			cit = append(cit, *r.CitationsOK)
 		}
 		ttfh = append(ttfh, r.TTFH)
 		s.CostTotalUSD += r.CostUSD
@@ -225,6 +234,9 @@ func (s Summary) Markdown() string {
 	fmt.Fprintf(&b, "| Cost per investigation (mean) | $%.4f |\n", s.CostMeanUSD)
 	if s.Errors > 0 {
 		fmt.Fprintf(&b, "| Errored investigations | %d |\n", s.Errors)
+	}
+	if s.Fallbacks > 0 {
+		fmt.Fprintf(&b, "| LLM fell back to rules | %d of %d |\n", s.Fallbacks, s.N)
 	}
 	fmt.Fprintf(&b, "\n**Per class**\n\n| Class | n | Top-1 | Top-3 |\n|---|---|---|---|\n")
 	for _, c := range label.AllClasses {

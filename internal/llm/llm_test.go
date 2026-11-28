@@ -58,3 +58,28 @@ func TestGenerateCachesLedgersAndCaps(t *testing.T) {
 		t.Fatalf("cached responses must still work past the cap: %v", err)
 	}
 }
+
+func TestTransientErrorsAreRetried(t *testing.T) {
+	f := &Fake{Reply: func(string) string { return "ok" }, FailFirst: 2}
+	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), RetryBase: time.Millisecond}
+	txt, _, err := c.Generate(context.Background(), Request{User: "x"})
+	if err != nil || txt != "ok" || f.Calls.Load() != 3 {
+		t.Fatalf("txt=%q err=%v calls=%d, want success on the 3rd call", txt, err, f.Calls.Load())
+	}
+}
+
+func TestPermanentErrorsAreNotRetried(t *testing.T) {
+	f := &Fake{Reply: func(string) string { return "ok" }, FailFirst: 5, FailWith: errors.New("Error 400, Message: API key not valid, Status: INVALID_ARGUMENT")}
+	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), RetryBase: time.Millisecond}
+	if _, _, err := c.Generate(context.Background(), Request{User: "x"}); err == nil || f.Calls.Load() != 1 {
+		t.Fatalf("err=%v calls=%d, want one failed call", err, f.Calls.Load())
+	}
+}
+
+func TestRetriesGiveUp(t *testing.T) {
+	f := &Fake{Reply: func(string) string { return "ok" }, FailFirst: 100}
+	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), Retries: 3, RetryBase: time.Millisecond}
+	if _, _, err := c.Generate(context.Background(), Request{User: "x"}); err == nil || f.Calls.Load() != 4 {
+		t.Fatalf("err=%v calls=%d, want 4 attempts then failure", err, f.Calls.Load())
+	}
+}

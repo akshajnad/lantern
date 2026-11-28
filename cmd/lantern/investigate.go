@@ -72,6 +72,9 @@ func runInvestigate(args []string) error {
 	if inv.Mitigation != nil {
 		fmt.Printf("\nMitigation (autonomy L%d): %s %s\n  %s\n", *autonomy, inv.Mitigation.Action, inv.Mitigation.Target, inv.Mitigation.DryRun)
 	}
+	if inv.Fallback != "" {
+		fmt.Printf("\nLLM adjudication fell back to rules: %s\n", inv.Fallback)
+	}
 	fmt.Printf("\nTime to first hypothesis: %s, cost $%.4f, audit: .cache/audit/%s.audit.jsonl\n", inv.TimeToFirstHypothesis.Round(1e6), inv.CostUSD, *incident)
 	return nil
 }

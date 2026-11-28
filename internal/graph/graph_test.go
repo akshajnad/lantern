@@ -163,3 +163,18 @@ func TestL3RefusesNonRollbacks(t *testing.T) {
 	}
 	_ = os.Getenv
 }
+
+// An overloaded model must degrade to the rules ranking, not fail the run.
+func TestGraphFallsBackWhenLLMHangs(t *testing.T) {
+	c := ciCases(t)[0]
+	p, _ := llm.LoadPrices("../../config/prices.json")
+	client := &llm.Client{LLM: &llm.Fake{Hang: true}, ModelID: "fake", Role: "ranker", Prices: p}
+	res, err := Investigate(context.Background(), Config{Backend: backend(t, c.fx, nil), Ranker: client, Autonomy: L1Suggest,
+		Timeout: 25 * time.Second, LLMBudget: 300 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Adjudication == nil || res.Adjudication.Fallback == "" || len(res.Rank.Hypotheses) == 0 || res.Mitigation == nil {
+		t.Fatalf("want rules fallback with a mitigation, got adj=%+v hyps=%d mit=%v", res.Adjudication, len(res.Rank.Hypotheses), res.Mitigation)
+	}
+}

@@ -43,7 +43,7 @@ func (m DumpMethod) Investigate(ctx context.Context, fx *replay.Fixture) (Invest
 	// Reuse the adjudicator's schema, validation, retry and fallback, with no
 	// rules candidates (the fallback is an empty ranking).
 	adj := rank.AdjudicateRaw(ctx, m.Client, prompt, known, svcs, true)
-	inv := Investigation{Hypotheses: adj.Result.Hypotheses, TimeToFirstHypothesis: time.Since(start), CitedIDs: adj.Cited, KnownIDs: known}
+	inv := Investigation{Hypotheses: adj.Result.Hypotheses, TimeToFirstHypothesis: time.Since(start), CitedIDs: adj.Cited, KnownIDs: known, Fallback: adj.Fallback}
 	for _, u := range adj.Usage {
 		inv.InputTokens += u.InputTokens
 		inv.OutputTokens += u.OutputTokens

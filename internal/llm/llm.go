@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -136,6 +135,11 @@ type Client struct {
 	Ledger   string // JSONL spend ledger ("" disables)
 	// MaxSpendUSD is the hard cap across the whole ledger (0 = no cap).
 	MaxSpendUSD float64
+	// Retries is how many times a transient error (429/500/503, overload,
+	// deadline) is retried with jittered exponential backoff (default 6).
+	Retries int
+	// RetryBase is the first backoff delay (default 2s, doubling, capped at 30s).
+	RetryBase time.Duration
 
 	mu sync.Mutex
 }
@@ -224,26 +228,10 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 	}
 	req := &model.LLMRequest{Model: c.ModelID, Contents: []*genai.Content{genai.NewContentFromText(r.User, genai.RoleUser)}, Config: cfg}
 	start := time.Now()
-	var text strings.Builder
 	u := Usage{Model: c.ModelID, Role: c.Role, At: start.UTC()}
-	for resp, err := range c.LLM.GenerateContent(ctx, req, false) {
-		if err != nil {
-			return "", u, err
-		}
-		if resp.ErrorMessage != "" {
-			return "", u, fmt.Errorf("%s: %s", resp.ErrorCode, resp.ErrorMessage)
-		}
-		if resp.Content != nil {
-			for _, p := range resp.Content.Parts {
-				if p.Text != "" && !p.Thought {
-					text.WriteString(p.Text)
-				}
-			}
-		}
-		if m := resp.UsageMetadata; m != nil {
-			u.InputTokens = int(m.PromptTokenCount)
-			u.OutputTokens = int(m.CandidatesTokenCount + m.ThoughtsTokenCount)
-		}
+	text, err := c.callWithRetry(ctx, req, &u)
+	if err != nil {
+		return "", u, err
 	}
 	u.Latency = time.Since(start).Milliseconds()
 	cost, err := c.Prices.Cost(c.ModelID, start, u.InputTokens, u.OutputTokens)
@@ -254,11 +242,11 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 	c.log(u)
 	if c.CacheDir != "" {
 		if err := os.MkdirAll(c.CacheDir, 0o755); err == nil {
-			b, _ := json.Marshal(cached{Text: text.String(), Usage: u})
+			b, _ := json.Marshal(cached{Text: text, Usage: u})
 			_ = os.WriteFile(filepath.Join(c.CacheDir, k+".json"), b, 0o644)
 		}
 	}
-	return text.String(), u, nil
+	return text, u, nil
 }
 
 func (c *Client) log(u Usage) {

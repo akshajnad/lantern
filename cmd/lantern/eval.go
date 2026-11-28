@@ -108,12 +108,20 @@ func runEval(args []string) error {
 			r.Error = err.Error()
 		}
 		results = append(results, r)
-		b, _ := json.Marshal(map[string]any{"result": r, "investigation": inv})
-		_, _ = runs.Write(append(b, '\n'))
+		b, err := json.Marshal(map[string]any{"result": r, "investigation": inv})
+		if err != nil {
+			return fmt.Errorf("%s: encode run record: %w", l.IncidentID, err)
+		}
+		if _, err := runs.Write(append(b, '\n')); err != nil {
+			return err
+		}
 		fmt.Fprintf(os.Stderr, "%-17s %-13s %-22s rank=%d pred=%s\n", l.IncidentID, l.FaultClass, l.TargetService, r.Rank, r.Predicted)
 	}
 	s := eval.Summarize(m.Name(), label.Split(*split), results)
-	b, _ := json.MarshalIndent(s, "", "  ")
+	b, err := json.MarshalIndent(s, "", "  ")
+	if err != nil {
+		return fmt.Errorf("encode summary: %w", err)
+	}
 	if err := os.WriteFile(filepath.Join(out, "results.json"), b, 0o644); err != nil {
 		return err
 	}

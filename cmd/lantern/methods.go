@@ -56,6 +56,7 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 	inv := eval.Investigation{Hypotheses: res.Rank.Hypotheses, RuledOut: res.Rank.RuledOut, TimeToFirstHypothesis: res.FirstHypAt, KnownIDs: b.SeenIDs()}
 	if res.Adjudication != nil {
 		inv.CitedIDs = res.Adjudication.Cited
+		inv.Fallback = res.Adjudication.Fallback
 		for _, u := range res.Adjudication.Usage {
 			inv.InputTokens += u.InputTokens
 			inv.OutputTokens += u.OutputTokens

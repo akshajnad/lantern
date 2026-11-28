@@ -2,6 +2,7 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"iter"
 	"sync/atomic"
 
@@ -18,12 +19,27 @@ type Fake struct {
 	InputTokens  int32
 	OutputTokens int32
 	Calls        atomic.Int32
+	// FailFirst makes the first N calls fail with FailWith (default a 503).
+	FailFirst int32
+	FailWith  error
+	// Hang makes every call block until its context is done (an overloaded model).
+	Hang bool
 }
 
 func (f *Fake) Name() string { return "fake" }
 
-func (f *Fake) GenerateContent(_ context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
-	f.Calls.Add(1)
+func (f *Fake) GenerateContent(ctx context.Context, req *model.LLMRequest, _ bool) iter.Seq2[*model.LLMResponse, error] {
+	if f.Hang {
+		f.Calls.Add(1)
+		return func(yield func(*model.LLMResponse, error) bool) { <-ctx.Done(); yield(nil, ctx.Err()) }
+	}
+	if n := f.Calls.Add(1); n <= f.FailFirst {
+		err := f.FailWith
+		if err == nil {
+			err = errors.New("Error 503, Message: This model is currently experiencing high demand., Status: UNAVAILABLE")
+		}
+		return func(yield func(*model.LLMResponse, error) bool) { yield(nil, err) }
+	}
 	prompt := ""
 	for _, c := range req.Contents {
 		for _, p := range c.Parts {

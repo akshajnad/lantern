@@ -55,6 +55,9 @@ type Config struct {
 	NoCitationPolicy bool
 	// Budget for the whole investigation.
 	Timeout time.Duration
+	// LLMBudget caps the ranker's adjudication (default 2m, and always at
+	// least 20s inside Timeout so mitigation still runs).
+	LLMBudget time.Duration
 }
 
 // Mitigation is a proposed action with a dry-run rendering.
@@ -105,6 +108,10 @@ func Investigate(ctx context.Context, cfg Config) (Result, error) {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = 3 * time.Minute
 	}
+	if cfg.LLMBudget <= 0 {
+		cfg.LLMBudget = 2 * time.Minute
+	}
+	cfg.LLMBudget = min(cfg.LLMBudget, cfg.Timeout-20*time.Second)
 	ctx, cancel := context.WithTimeout(ctx, cfg.Timeout)
 	defer cancel()
 	r := &run{cfg: cfg, start: time.Now()}
@@ -231,7 +238,12 @@ func (r *run) build() (agent.Agent, error) {
 		r.res.FirstHypAt = time.Since(r.start) // rules hypotheses exist from here on
 		r.mu.Unlock()
 		if r.cfg.Ranker != nil {
-			adj := rank.Adjudicate(ctx, r.cfg.Ranker, fs, res, svcs, rank.AdjudicateOptions{RequireCitations: !r.cfg.NoCitationPolicy})
+			// The LLM gets its own deadline inside the graph's, so a slow or
+			// overloaded model degrades to the rules ranking instead of
+			// failing the whole investigation.
+			actx, acancel := context.WithTimeout(ctx, r.cfg.LLMBudget)
+			adj := rank.Adjudicate(actx, r.cfg.Ranker, fs, res, svcs, rank.AdjudicateOptions{RequireCitations: !r.cfg.NoCitationPolicy})
+			acancel()
 			r.mu.Lock()
 			r.res.Adjudication, r.res.Rank = &adj, adj.Result
 			r.mu.Unlock()
