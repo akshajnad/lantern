@@ -173,7 +173,7 @@ Both modes run in passthrough at rest (see ADR-005) and are controlled through a
 | cpu_throttle | frontend, productcatalog, checkout, shipping (Go) | CPU limit rolled out at 10–20m | rollback deployment/X |
 | dep_latency | redis-cart (toxiproxy), productcatalog, currency, shipping, cart (faultgate) | 400–3000 ms latency (+25% jitter) in front of the dependency | escalate service/X |
 | rate_limit | productcatalog, currency, payment, shipping, cart | faultgate returns `RESOURCE_EXHAUSTED` for 30/50/80% of calls | raise_quota service/X |
-| dns | redis-cart, frontend-edge | CoreDNS `template` NXDOMAIN for X's FQDN, then X's client connections are dropped (toxiproxy bounce / edge drop) so clients re-resolve | revert_dns configmap/coredns |
+| dns | the 6 gated services, redis-cart | CoreDNS `template` returns a **wrong A record** (an unallocated service IP) for X's FQDN, then X's client connections are dropped so clients re-resolve | revert_dns configmap/coredns |
 | tls_expired | frontend-edge | Edge Secret swapped to an already-expired cert, then edge connections dropped | rotate_cert secret/edge-tls |
 
 **Decoys.** A seeded 40% of incidents are preceded by a benign `v0.10.8` rollout of an unrelated service, so "the latest deploy did it" is not enough. bad_rollout differs from a decoy only by the env change, and from config_drift only by the image bump plus change-cause.
@@ -181,7 +181,7 @@ Both modes run in passthrough at rest (see ADR-005) and are controlled through a
 **Rejected: in-place pod resize for oom/cpu (tested 2026-11-28).** In Kubernetes 1.37 the kubelet refuses to lower a memory limit below current usage (`ResizeError: cannot decrease memory limits ... below current usage`). A limit just above usage didn't OOM within 3 minutes, because the kernel reclaims page cache first. Rollouts give consistent mitigations and a visible change.
 
 **Smoke findings (2026-11-28).**
-- **dns.** The first version targeted gRPC services and produced no impact. `grpc.NewClient` channels re-resolve on reconnect, get NXDOMAIN, and keep using the last good ClusterIP, which still works. DNS failures realistically hit clients that resolve per connection: StackExchange.Redis (cart → redis-cart) and Locust (→ frontend-edge).
+- **dns.** NXDOMAIN produced no impact on any client: grpc-go channels, and cart's StackExchange.Redis connection to redis-cart, all keep their last good address when re-resolution fails. NXDOMAIN only breaks brand-new clients. A *wrong* record (stale or misconfigured) is what breaks long-lived clients, so the fault now answers with an unallocated service IP.
 - **tls_expired.** This also first produced no impact, because Locust's `FastHttpUser` defaults to `insecure = True`. A ConfigMap-mounted wrapper locustfile now verifies certificates against the testbed CA.
 
 **Known limitation.** oom incidents leave the old pod serving (the stuck rollout never takes traffic), so they page on OOMKilled/restarts/unavailable replicas without user-facing errors.
