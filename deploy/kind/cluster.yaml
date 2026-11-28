@@ -5,9 +5,32 @@ apiVersion: kind.x-k8s.io/v1alpha4
 name: lantern
 nodes:
   - role: control-plane
+    # API server audit log -> /var/log/kubernetes/audit.log on the node, picked
+    # up by the OTel agent (stand-in for Cloud Audit Logs).
+    extraMounts:
+      - hostPath: deploy/kind/audit-policy.yaml
+        containerPath: /etc/kubernetes/audit/policy.yaml
+        readOnly: true
     kubeadmConfigPatches:
       - |
         kind: ClusterConfiguration
+        apiServer:
+          extraArgs:
+            audit-policy-file: /etc/kubernetes/audit/policy.yaml
+            audit-log-path: /var/log/kubernetes/audit.log
+            audit-log-maxsize: "100"
+            audit-log-maxbackup: "3"
+          extraVolumes:
+            - name: audit-policy
+              hostPath: /etc/kubernetes/audit/policy.yaml
+              mountPath: /etc/kubernetes/audit/policy.yaml
+              readOnly: true
+              pathType: File
+            - name: audit-logs
+              hostPath: /var/log/kubernetes
+              mountPath: /var/log/kubernetes
+              readOnly: false
+              pathType: DirectoryOrCreate
         controllerManager:
           extraArgs:
             bind-address: "0.0.0.0"

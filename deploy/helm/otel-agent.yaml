@@ -1,4 +1,6 @@
-# open-telemetry/opentelemetry-collector 0.183.2, DaemonSet: pod logs -> Loki.
+# open-telemetry/opentelemetry-collector 0.183.2, DaemonSet:
+#  - pod logs (app + lantern namespaces) -> Loki
+#  - kube-apiserver audit log (control-plane node only) -> Loki as k8s-audit
 mode: daemonset
 image:
   repository: otel/opentelemetry-collector-contrib
@@ -10,6 +12,20 @@ presets:
     storeCheckpoints: true
   kubernetesAttributes:
     enabled: true
+# Run on the control-plane node too: that's where the audit log lives.
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+extraVolumes:
+  - name: audit-logs
+    hostPath:
+      path: /var/log/kubernetes
+      type: DirectoryOrCreate
+extraVolumeMounts:
+  - name: audit-logs
+    mountPath: /var/log/kubernetes
+    readOnly: true
 resources:
   requests: {cpu: 50m, memory: 96Mi}
   limits: {memory: 256Mi}
@@ -19,13 +35,29 @@ config:
     zipkin: null
     prometheus: null
     otlp: null
+    file_log/audit:
+      include: [/var/log/kubernetes/audit.log]
+      start_at: end
+      operators:
+        - type: json_parser
+          timestamp:
+            parse_from: attributes.stageTimestamp
+            layout_type: gotime
+            layout: "2006-01-02T15:04:05.999999999Z07:00"
   processors:
-    # Only ship logs from the app and Lantern's own namespace.
+    # Only ship logs from the app and Lantern's own namespace, and never from
+    # the permanent fault proxies (ADR-005).
     filter/namespaces:
       error_mode: ignore
       logs:
         log_record:
           - 'resource.attributes["k8s.namespace.name"] != "boutique" and resource.attributes["k8s.namespace.name"] != "lantern"'
+          - 'resource.attributes["k8s.deployment.name"] == "faultgate" or resource.attributes["k8s.deployment.name"] == "toxiproxy"'
+    resource/audit:
+      attributes:
+        - key: service.name
+          value: k8s-audit
+          action: upsert
   exporters:
     otlp_http/loki:
       endpoint: http://loki.observability.svc:3100/otlp
@@ -34,6 +66,10 @@ config:
       logs:
         receivers: [file_log]
         processors: [memory_limiter, k8s_attributes, filter/namespaces, batch]
+        exporters: [otlp_http/loki]
+      logs/audit:
+        receivers: [file_log/audit]
+        processors: [memory_limiter, resource/audit, batch]
         exporters: [otlp_http/loki]
       metrics: null
       traces: null

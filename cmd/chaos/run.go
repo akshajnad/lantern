@@ -148,3 +148,23 @@ func runSmoke(ctx context.Context, args []string) error {
 	}
 	return nil
 }
+
+// chaos gate: print faultgate listener state (debugging aid).
+func runGate(ctx context.Context, _ []string) error {
+	e, err := env(ctx)
+	if err != nil {
+		return err
+	}
+	st, err := e.Gate.State(ctx)
+	if err != nil {
+		return err
+	}
+	for _, l := range st {
+		cert := ""
+		if l.Cert != nil {
+			cert = fmt.Sprintf(" cert_expired=%v not_after=%s", l.Cert.Expired, l.Cert.NotAfter.Format(time.RFC3339))
+		}
+		fmt.Printf("%-24s reqs=%-6d rejected=%-5d live=%-3d rule=%+v%s\n", l.Name, l.Requests, l.Rejected, l.LiveConns, l.Rule, cert)
+	}
+	return nil
+}

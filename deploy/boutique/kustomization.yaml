@@ -331,10 +331,13 @@ patches:
             containers:
               - name: main
                 command: ["/bin/sh", "-c"]
-                # Not exec: as PID 1, Locust's psutil monitor fails reading
-                # /proc/1/stat (EROFS) and Locust exits 2 on the dead greenlet.
                 args:
-                  - trap 'kill -TERM $pid; wait $pid' TERM INT; locust --host="https://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1 & pid=$!; wait $pid
+                  - exec locust --host="https://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1
+                # With a read-only root FS, Locust's psutil monitor gets EROFS
+                # reading /proc/<pid>/stat and Locust exits 2 on the dead
+                # greenlet. Locust is test tooling, not the system under test.
+                securityContext:
+                  readOnlyRootFilesystem: false
                 env:
                   - name: FRONTEND_ADDR
                     value: frontend-edge.boutique.svc:443
