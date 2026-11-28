@@ -69,24 +69,29 @@ func TestWithTag(t *testing.T) {
 	}
 }
 
-func TestInsertNXDOMAINAgainstKindCorefile(t *testing.T) {
+func TestInsertBadRecordAgainstKindCorefile(t *testing.T) {
 	b, err := os.ReadFile("testdata/Corefile.kind-v0.33")
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := InsertNXDOMAIN(string(b), "currencyservice")
+	out, err := InsertBadRecord(string(b), "currencyservice", "10.96.200.17")
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := strings.Index(out, "template IN ANY boutique.svc.cluster.local")
+	tmpl := strings.Index(out, "template IN A boutique.svc.cluster.local")
 	k8s := strings.Index(out, "kubernetes cluster.local")
 	if tmpl < 0 || k8s < 0 || tmpl > k8s {
 		t.Fatalf("template must precede the kubernetes plugin:\n%s", out)
 	}
-	if !strings.Contains(out, `match "^currencyservice\.boutique\.svc\.cluster\.local\.$"`) || !strings.Contains(out, "fallthrough\n    }") {
-		t.Fatalf("unexpected template block:\n%s", out)
+	for _, want := range []string{
+		`match "^currencyservice\.boutique\.svc\.cluster\.local\.$"`,
+		`answer "{{ .Name }} 5 IN A 10.96.200.17"`,
+		"fallthrough\n    }",
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
 	}
-	// The regex must match only the target FQDN.
 	re := regexp.MustCompile(`^currencyservice\.boutique\.svc\.cluster\.local\.$`)
 	if !re.MatchString("currencyservice.boutique.svc.cluster.local.") || re.MatchString("currencyservice-direct.boutique.svc.cluster.local.") {
 		t.Fatal("regex scope wrong")
