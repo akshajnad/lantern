@@ -18,6 +18,11 @@ func transient(err error) bool {
 		return false
 	}
 	s := err.Error()
+	// A daily quota (e.g. the free tier's requests-per-day) won't clear by
+	// retrying for a minute; fail fast and say so.
+	if strings.Contains(s, "PerDay") || strings.Contains(s, "per day") {
+		return false
+	}
 	for _, m := range []string{"Error 429", "Error 500", "Error 502", "Error 503", "Error 504",
 		"UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "high demand", "overloaded",
 		"connection reset", "EOF"} {

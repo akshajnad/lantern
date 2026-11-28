@@ -93,3 +93,11 @@ func TestHungAttemptIsRetried(t *testing.T) {
 		t.Fatalf("err=%v calls=%d took=%s, want 3 timed-out attempts", err, f.Calls.Load(), time.Since(start))
 	}
 }
+
+func TestDailyQuotaIsNotRetried(t *testing.T) {
+	f := &Fake{Reply: func(string) string { return "ok" }, FailFirst: 5, FailWith: errors.New("Error 429, Message: You exceeded your current quota ... quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier, Status: RESOURCE_EXHAUSTED")}
+	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), RetryBase: time.Millisecond}
+	if _, _, err := c.Generate(context.Background(), Request{User: "x"}); err == nil || f.Calls.Load() != 1 {
+		t.Fatalf("err=%v calls=%d, want fail-fast on a daily quota", err, f.Calls.Load())
+	}
+}
