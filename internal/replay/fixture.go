@@ -205,6 +205,12 @@ func Write(root string, fx *Fixture) (string, error) {
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return "", err
 	}
+	ok := false
+	defer func() {
+		if !ok {
+			_ = os.RemoveAll(tmp) // never leave a half-written fixture behind
+		}
+	}()
 	fx.Manifest.SchemaVersion = SchemaVersion
 	fx.Manifest.Files = map[string]FileInfo{}
 	sortFixture(fx)
@@ -244,7 +250,11 @@ func Write(root string, fx *Fixture) (string, error) {
 		return "", err
 	}
 	_ = os.RemoveAll(dir)
-	return dir, os.Rename(tmp, dir)
+	if err := os.Rename(tmp, dir); err != nil {
+		return "", err
+	}
+	ok = true
+	return dir, nil
 }
 
 // sortFixture makes output byte-stable for identical inputs.

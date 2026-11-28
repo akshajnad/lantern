@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -565,12 +566,16 @@ func (r *Recorder) metrics(ctx context.Context, w Window) ([]Series, error) {
 				ts, _ := v[0].(float64)
 				str, _ := v[1].(string)
 				f, err := strconv.ParseFloat(str, 64)
-				if err != nil {
+				// 0/0 ratios (no traffic) come back as NaN; JSON can't hold
+				// NaN/Inf, and "no data" is the honest reading anyway.
+				if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 					continue
 				}
 				ser.Points = append(ser.Points, Point{T: int64(ts), V: f})
 			}
-			out = append(out, ser)
+			if len(ser.Points) > 0 {
+				out = append(out, ser)
+			}
 		}
 	}
 	return out, nil

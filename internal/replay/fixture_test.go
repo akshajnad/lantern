@@ -1,6 +1,7 @@
 package replay
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -109,5 +110,20 @@ func TestVerifyStructural(t *testing.T) {
 	ps := Verify(fx)
 	if len(ps) < 2 {
 		t.Fatalf("want >=2 problems, got %v", ps)
+	}
+}
+
+func TestNaNIsReportedAndWriteLeavesNoTmp(t *testing.T) {
+	fx := sample()
+	fx.Metrics[0].Points = append(fx.Metrics[0].Points, Point{T: 1, V: math.NaN()})
+	if ps := Verify(fx); len(ps) == 0 {
+		t.Fatal("NaN point not reported by Verify")
+	}
+	root := t.TempDir()
+	if _, err := Write(root, fx); err == nil {
+		t.Fatal("expected write error for NaN")
+	}
+	if entries, _ := os.ReadDir(root); len(entries) != 0 {
+		t.Fatalf("half-written fixture left behind: %v", entries)
 	}
 }

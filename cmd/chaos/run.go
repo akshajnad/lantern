@@ -124,6 +124,9 @@ func runSmoke(ctx context.Context, args []string) error {
 			return err
 		}
 		l, err := chaos.Run(ctx, e, v, *o)
+		if err != nil {
+			logf("smoke %s FAILED: %v", c, err)
+		}
 		r := result{class: c, target: v.Target, impact: l.Impact, err: err}
 		if l.FirstAlert != nil {
 			r.ttAlert = l.FirstAlert.Sub(l.Start).Round(time.Second).String()

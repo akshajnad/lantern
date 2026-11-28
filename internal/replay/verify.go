@@ -53,7 +53,11 @@ func Verify(fx *Fixture) []Problem {
 		}
 	}
 	scan := func(file string, v any) {
-		b, _ := json.Marshal(v)
+		b, err := json.Marshal(v)
+		if err != nil {
+			add(file, "not encodable: %v", err)
+			return
+		}
 		if loc := fingerprints.FindIndex(b); loc != nil {
 			lo, hi := max(0, loc[0]-60), min(len(b), loc[1]+60)
 			add(file, "fingerprint %q in …%s…", b[loc[0]:loc[1]], b[lo:hi])
@@ -74,8 +78,8 @@ func scanEach[T any](file string, items []T, scan func(string, any)) {
 	const maxHits = 3 // report a few examples per file, not thousands
 	hits := 0
 	for i := range items {
-		b, _ := json.Marshal(items[i])
-		if !fingerprints.Match(b) {
+		b, err := json.Marshal(items[i])
+		if err == nil && !fingerprints.Match(b) {
 			continue
 		}
 		scan(file, items[i])
