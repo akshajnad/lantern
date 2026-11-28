@@ -36,7 +36,7 @@ func (f *Fake) GenerateContent(ctx context.Context, req *model.LLMRequest, _ boo
 	if n := f.Calls.Add(1); n <= f.FailFirst {
 		err := f.FailWith
 		if err == nil {
-			err = errors.New("Error 503, Message: This model is currently experiencing high demand., Status: UNAVAILABLE")
+			err = errors.New("Error 503, Message: This model is currently experiencing high demand., Status: UNAVAILABLE") //nolint:staticcheck // mirrors the genai error text verbatim
 		}
 		return func(yield func(*model.LLMResponse, error) bool) { yield(nil, err) }
 	}
