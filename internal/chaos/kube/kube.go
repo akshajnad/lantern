@@ -111,6 +111,6 @@ func (c *Client) ServiceProxy(ctx context.Context, ns, svc, port, method, path s
 		return 0, nil, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 	return resp.StatusCode, b, err
 }

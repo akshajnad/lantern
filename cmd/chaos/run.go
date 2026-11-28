@@ -59,6 +59,7 @@ func runOpts(fs *flag.FlagSet) *chaos.RunOptions {
 	fs.DurationVar(&o.RecoverTimeout, "recover-timeout", o.RecoverTimeout, "max wait for recovery")
 	fs.BoolVar(&o.Decoy, "decoy", o.Decoy, "add a benign rollout of an unrelated service first")
 	fs.StringVar(&o.LabelsDir, "labels", o.LabelsDir, "directory for <split>.jsonl label files")
+	fs.StringVar(&o.FixturesDir, "fixtures", o.FixturesDir, "record a replay fixture per verified incident into this directory")
 	return &o
 }
 

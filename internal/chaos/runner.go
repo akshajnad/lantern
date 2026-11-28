@@ -15,6 +15,7 @@ import (
 
 	"lantern/internal/chaos/kube"
 	"lantern/internal/chaos/label"
+	"lantern/internal/replay"
 )
 
 // ---- active state (crash-safe revert) --------------------------------------
@@ -164,12 +165,17 @@ type RunOptions struct {
 	RecoverTimeout time.Duration
 	Decoy          bool // add a benign rollout of an unrelated service first
 	LabelsDir      string
+	// FixturesDir, when set, records a replay fixture for each verified
+	// incident into FixturesDir/<incident_id>/.
+	FixturesDir string
+	// PostWindow is how much recovery to record after the fault ends.
+	PostWindow time.Duration
 }
 
 // DefaultRunOptions are tuned for ~9-10 minute incidents.
 func DefaultRunOptions() RunOptions {
-	return RunOptions{Quiet: 2 * time.Minute, VerifyTimeout: 5 * time.Minute, Hold: 3 * time.Minute,
-		RecoverTimeout: 8 * time.Minute, LabelsDir: "labels"}
+	return RunOptions{Quiet: 3 * time.Minute, VerifyTimeout: 5 * time.Minute, Hold: 3 * time.Minute,
+		RecoverTimeout: 8 * time.Minute, LabelsDir: "labels", PostWindow: 2 * time.Minute}
 }
 
 // Run injects one fault, proves impact, reverts, waits for recovery, and
@@ -194,6 +200,16 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 	env.Log("[%s] waiting for steady state (%s quiet)", l.IncidentID, opt.Quiet)
 	if err := WaitSteady(ctx, env, opt.Quiet, 10*time.Minute); err != nil {
 		return l, err
+	}
+
+	var rec *replay.Recorder
+	var pre replay.Snapshot
+	if opt.FixturesDir != "" {
+		rec = replay.NewRecorder(env.Kube)
+		var err error
+		if pre, err = rec.TakeSnapshot(ctx); err != nil {
+			return l, fmt.Errorf("snapshot: %w", err)
+		}
 	}
 
 	state := State{}
@@ -264,10 +280,50 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 		env.Log("[%s] WARNING: slow recovery: %v", l.IncidentID, err)
 	}
 
+	if rec != nil && l.Impact == label.ImpactVerified {
+		if err := recordFixture(ctx, env, rec, l, pre, opt); err != nil {
+			return l, fmt.Errorf("record fixture: %w", err)
+		}
+	}
+
 	if err := os.MkdirAll(opt.LabelsDir, 0o755); err != nil {
 		return l, err
 	}
 	return l, label.AppendFile(filepath.Join(opt.LabelsDir, string(l.Split)+".jsonl"), l)
+}
+
+// recordFixture records [start - jitter(6..9m), end + PostWindow]. The
+// pre-window is jittered per seed so the window start never reveals the
+// injection time (ADR-005).
+func recordFixture(ctx context.Context, env *Env, rec *replay.Recorder, l label.Label, pre replay.Snapshot, opt RunOptions) error {
+	rng := rand.New(rand.NewPCG(uint64(l.VariantSeed), 0x77696e)) // "win"
+	preWin := 6*time.Minute + time.Duration(rng.Int64N(int64(3*time.Minute)))
+	w := replay.Window{Start: l.Start.Add(-preWin).Truncate(time.Second), End: l.End.Add(opt.PostWindow).Truncate(time.Second)}
+	// Wait out the post-window plus ingestion lag (batching, scrape interval).
+	if wait := time.Until(w.End.Add(45 * time.Second)); wait > 0 {
+		env.Log("[%s] recording post-window (%s)", l.IncidentID, wait.Round(time.Second))
+		if err := sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+	fx, err := rec.Record(ctx, l.IncidentID, w, *l.FirstAlert, pre)
+	if err != nil {
+		return err
+	}
+	if ps := replay.Verify(fx); len(ps) > 0 {
+		return fmt.Errorf("%w: %v", replay.ErrUnusable, ps)
+	}
+	dir, err := replay.Write(opt.FixturesDir, fx)
+	if err != nil {
+		return err
+	}
+	var total int64
+	for _, f := range fx.Manifest.Files {
+		total += f.Bytes
+	}
+	env.Log("[%s] fixture %s: %d logs, %d events, %d series, %d spans, %d changes, %d alerts, %.2f MB",
+		l.IncidentID, dir, len(fx.Logs), len(fx.Events), len(fx.Metrics), len(fx.Spans), len(fx.Changes), len(fx.Alerts), float64(total)/1e6)
+	return nil
 }
 
 // waitFirstAlert returns when the first app alert that became active after
