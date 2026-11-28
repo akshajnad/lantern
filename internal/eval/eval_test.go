@@ -1,13 +1,18 @@
 package eval
 
 import (
+	"context"
 	"math"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
 	"lantern/internal/chaos/label"
+	"lantern/internal/llm"
 	"lantern/internal/rank"
+	"lantern/internal/replay"
 )
 
 func lbl(c label.FaultClass, svc string) label.Label {
@@ -94,5 +99,41 @@ func TestSummarizeAndMarkdown(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Errorf("markdown missing %q:\n%s", want, md)
 		}
+	}
+}
+
+func TestDumpBaselineWithFake(t *testing.T) {
+	ls, err := label.ReadFile("../../labels/ci.jsonl")
+	if err != nil {
+		t.Skip("no CI labels")
+	}
+	l := ls[0]
+	fx, err := replay.Load(filepath.Join("../../fixtures/ci", l.IncidentID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := llm.LoadPrices("../../config/prices.json")
+	var gotPrompt string
+	fake := &llm.Fake{InputTokens: 90_000, OutputTokens: 300, Reply: func(prompt string) string {
+		gotPrompt = prompt
+		id := regexp.MustCompile(`ev:change:[0-9a-f]+`).FindString(prompt)
+		return `{"hypotheses":[{"service":"` + l.TargetService + `","class":"` + string(l.FaultClass) + `","confidence":0.6,"evidence":["` + id + `"],"why":"x"}]}`
+	}}
+	m := DumpMethod{Client: &llm.Client{LLM: fake, ModelID: "gemini-3.8-flash", Role: "baseline", Prices: p}, MaxPromptChars: 50_000}
+	inv, err := m.Investigate(context.Background(), fx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gotPrompt) > 60_000 {
+		t.Fatalf("prompt %d chars exceeds the budget", len(gotPrompt))
+	}
+	for _, sec := range []string{"## ALERTS", "## CHANGES", "## CALL GRAPH"} {
+		if !strings.Contains(gotPrompt, sec) {
+			t.Fatalf("prompt missing %s", sec)
+		}
+	}
+	r := Score(l, inv)
+	if !r.Top1 || r.CitationsOK != 1 || inv.CostUSD <= 0 {
+		t.Fatalf("dump baseline plumbing broken: %+v cost=%v", r, inv.CostUSD)
 	}
 }

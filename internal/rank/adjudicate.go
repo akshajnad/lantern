@@ -161,6 +161,16 @@ func parseAnswer(text string) (llmAnswer, error) {
 // once with the validation error, and falls back to the rules ranking.
 func Adjudicate(ctx context.Context, c *llm.Client, fs signals.Facts, rules Result, services []string, opt AdjudicateOptions) Adjudication {
 	prompt, known := Prompt(fs, rules, services, opt)
+	return adjudicate(ctx, c, prompt, known, services, opt.RequireCitations, rules)
+}
+
+// AdjudicateRaw runs the same validate/retry loop on an arbitrary prompt
+// (used by the single-prompt baseline); the fallback is an empty ranking.
+func AdjudicateRaw(ctx context.Context, c *llm.Client, prompt string, known map[string]bool, services []string, requireCitations bool) Adjudication {
+	return adjudicate(ctx, c, prompt, known, services, requireCitations, Result{})
+}
+
+func adjudicate(ctx context.Context, c *llm.Client, prompt string, known map[string]bool, services []string, requireCitations bool, rules Result) Adjudication {
 	out := Adjudication{Result: rules}
 	user := prompt
 	for attempt := 1; attempt <= 2; attempt++ {
@@ -173,11 +183,11 @@ func Adjudicate(ctx context.Context, c *llm.Client, fs signals.Facts, rules Resu
 		}
 		a, err := parseAnswer(text)
 		if err == nil {
-			err = Validate(a, services, known, opt.RequireCitations)
+			err = Validate(a, services, known, requireCitations)
 		}
 		if err != nil {
 			out.Fallback = "invalid answer: " + err.Error()
-			user = prompt + "\n\nYour previous answer was rejected: " + err.Error() + "\nAnswer again with valid JSON, citing only IDs from FACTS."
+			user = prompt + "\n\nYour previous answer was rejected: " + err.Error() + "\nAnswer again with valid JSON, citing only IDs from the input."
 			continue
 		}
 		out.Fallback = ""

@@ -19,7 +19,7 @@ import (
 func runEval(args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
 	split := fs.String("split", "dev", "dev | heldout | ci")
-	methodName := fs.String("method", "rules", "rules (baseline b) | lantern (full graph over MCP)")
+	methodName := fs.String("method", "rules", "rules (baseline b) | dump (baseline a, single prompt) | lantern (full graph over MCP)")
 	role := fs.String("model", "none", "LLM role for the lantern method's ranker: none | ranker | local")
 	autonomy := fs.Int("autonomy", 1, "autonomy level 0-3 for the lantern method")
 	noTopo := fs.Bool("no-topology", false, "ablation: drop caller->callee knowledge")
@@ -53,6 +53,16 @@ func runEval(args []string) error {
 			name += "-nocite"
 		}
 		m = graphMethod{name: name, ranker: rk, autonomy: graph.Autonomy(*autonomy), noTopo: *noTopo, noCite: *noCite}
+	case "dump":
+		r := *role
+		if r == "none" {
+			r = "baseline"
+		}
+		c, err := newRanker(context.Background(), r)
+		if err != nil {
+			return err
+		}
+		m = eval.DumpMethod{Client: c}
 	default:
 		return fmt.Errorf("unknown method %q", *methodName)
 	}

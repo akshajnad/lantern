@@ -60,7 +60,7 @@ func TestAdjudicateRetriesOnInventedEvidence(t *testing.T) {
 		if call == 1 {
 			return `{"hypotheses":[{"service":"frontend","class":"config_drift","confidence":0.9,"evidence":["ev:log:madeup"],"why":"x"}]}`
 		}
-		if !strings.Contains(prompt, "not in FACTS") {
+		if !strings.Contains(prompt, "not in FACTS") || !strings.Contains(prompt, "previous answer was rejected") {
 			return `{}`
 		}
 		return `{"hypotheses":[{"service":"frontend","class":"config_drift","confidence":0.9,"evidence":["ev:change:aaa"],"why":"x"}]}`
