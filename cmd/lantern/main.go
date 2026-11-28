@@ -17,6 +17,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "investigate" {
+		if err := runInvestigate(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern investigate:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "eval" {
 		if err := runEval(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "lantern eval:", err)
@@ -24,6 +31,6 @@ func main() {
 		}
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules]")
+	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules|lantern]\n  lantern investigate --incident <id> [--mode replay] [--model none|ranker|local]")
 	os.Exit(2)
 }
