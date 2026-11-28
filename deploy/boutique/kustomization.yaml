@@ -124,12 +124,19 @@ patches:
       kind: Service
       metadata:
         name: frontend-external
-  # Steady background load. Kept modest so a 6-CPU VM has headroom for faults.
+  # Locust is bursty: 41% CFS-throttled at its 500m limit.
+  - target: {kind: Deployment, name: loadgenerator}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: "1"
+  # Steady background load. 20 users gives low-volume RPCs (payment,
+  # shipping) enough calls per minute for error-ratio alerts to be stable.
   - target: {kind: Deployment, name: loadgenerator}
     patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/env/1/value
-        value: "8"
+        value: "20"
   - target: {kind: Deployment, name: checkoutservice}
     patch: |-
       apiVersion: apps/v1

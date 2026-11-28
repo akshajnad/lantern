@@ -3,7 +3,7 @@ SHELL := /bin/bash
 BIN := bin
 GO_PKGS := ./...
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record eval demo
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval demo
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -32,11 +32,19 @@ test: ## Run unit tests
 lint: ## Run golangci-lint
 	golangci-lint run
 
-chaos-smoke: build ## Inject, verify and revert every fault class once
+chaos-smoke: build ## Inject, verify and revert every fault class once (~1h)
 	$(BIN)/chaos smoke
 
-record: build ## Run a recording campaign (N incidents)
-	$(BIN)/chaos campaign --count $${N:-60}
+N ?= 60
+record: build ## Record a campaign of N incidents into fixtures/v1 (resumable)
+	mkdir -p .cache/logs
+	caffeinate -dims $(BIN)/chaos campaign --count $(N) 2>&1 | tee -a .cache/logs/campaign.log
+
+verify: build ## Verify every fixture against its label (Phase 1 acceptance)
+	$(BIN)/lantern fixtures verify fixtures/v1
+
+revert: build ## Emergency: revert every active fault
+	$(BIN)/chaos revert --all
 
 eval: build ## Score investigations against ground truth (SPLIT=dev|heldout)
 	$(BIN)/lantern eval --split $${SPLIT:-dev}

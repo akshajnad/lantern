@@ -12,11 +12,14 @@ spec:
     - name: boutique-slo
       interval: 15s
       rules:
+        # Error ratios use 5m windows: low-volume RPCs (payment, shipping)
+        # see only a few calls a minute, and a 2m rate() flaps to zero
+        # between sparse errors, so `for` never holds.
         - alert: ServiceErrorRateHigh
           expr: |
             label_replace(
-              sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[2m]))
-              / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[2m]))
+              sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[5m]))
+              / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[5m]))
             , "service", "$1", "service_name", "(.*)") > 0.05
           for: 1m
           labels: {severity: page}
@@ -27,8 +30,8 @@ spec:
           # that never see the failing request themselves.
           expr: |
             label_replace(
-              sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}[2m]))
-              / sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT"}[2m]))
+              sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}[5m]))
+              / sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT"}[5m]))
             , "service", "$1", "service_name", "(.*)") > 0.05
           for: 1m
           labels: {severity: page}
@@ -61,7 +64,7 @@ spec:
         - alert: PodRestarting
           expr: |
             label_replace(
-              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m]))
+              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique",pod!~"loadgenerator.*"}[5m]))
             , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$") >= 2
           labels: {severity: page}
           annotations:
@@ -69,18 +72,18 @@ spec:
         - alert: ContainerOOMKilled
           expr: |
             label_replace(
-              max by (namespace, pod)(kube_pod_container_status_last_terminated_reason{namespace="boutique",reason="OOMKilled"})
+              max by (namespace, pod)(kube_pod_container_status_last_terminated_reason{namespace="boutique",reason="OOMKilled",pod!~"loadgenerator.*"})
               and on (namespace, pod)
-              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m])) > 0
+              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique",pod!~"loadgenerator.*"}[5m])) > 0
             , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$")
           labels: {severity: page}
           annotations:
             summary: "{{ $labels.pod }} was OOMKilled"
-        - alert: CPUThrottlingHigh
+        - alert: ContainerCPUThrottled
           expr: |
             label_replace(
-              sum by (namespace, pod)(rate(container_cpu_cfs_throttled_periods_total{namespace="boutique",container!=""}[2m]))
-              / sum by (namespace, pod)(rate(container_cpu_cfs_periods_total{namespace="boutique",container!=""}[2m]))
+              sum by (namespace, pod)(rate(container_cpu_cfs_throttled_periods_total{namespace="boutique",container!="",pod!~"loadgenerator.*"}[2m]))
+              / sum by (namespace, pod)(rate(container_cpu_cfs_periods_total{namespace="boutique",container!="",pod!~"loadgenerator.*"}[2m]))
             , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$") > 0.5
           for: 2m
           labels: {severity: ticket}
@@ -89,7 +92,7 @@ spec:
         - alert: DeploymentReplicasUnavailable
           expr: |
             label_replace(
-              kube_deployment_status_replicas_available{namespace="boutique"} < kube_deployment_spec_replicas{namespace="boutique"}
+              kube_deployment_status_replicas_available{namespace="boutique",deployment!="loadgenerator"} < kube_deployment_spec_replicas{namespace="boutique",deployment!="loadgenerator"}
             , "service", "$1", "deployment", "(.*)")
           for: 2m
           labels: {severity: page}

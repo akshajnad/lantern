@@ -169,3 +169,69 @@ func runGate(ctx context.Context, _ []string) error {
 	}
 	return nil
 }
+
+// chaos campaign: record N labelled incidents, round-robin over classes with
+// deterministic seeds. Resumable: seeds already labelled are skipped.
+func runCampaign(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("campaign", flag.ContinueOnError)
+	count := fs.Int("count", 60, "number of incidents (seeds base..base+count-1)")
+	base := fs.Int64("seed-base", 10000, "first variant seed")
+	decoyRate := fs.Float64("decoy-rate", 0.4, "fraction of incidents preceded by a decoy rollout")
+	o := runOpts(fs)
+	o.FixturesDir = "fixtures/v1"
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	e, err := env(ctx)
+	if err != nil {
+		return err
+	}
+	done := map[int64]bool{}
+	for _, split := range []label.Split{label.Dev, label.HeldOut} {
+		ls, err := label.ReadFile(o.LabelsDir + "/" + string(split) + ".jsonl")
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, l := range ls {
+			done[l.VariantSeed] = true
+		}
+	}
+	classes := chaos.Classes()
+	failStreak, ok, skipped, failed := 0, 0, 0, 0
+	started := time.Now()
+	for k := range *count {
+		seed := *base + int64(k)
+		if done[seed] {
+			skipped++
+			continue
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		v, err := chaos.PlanVariant(classes[k%len(classes)], seed)
+		if err != nil {
+			return err
+		}
+		opt := *o
+		opt.Decoy = float64(uint64(seed*2654435761)%1000)/1000 < *decoyRate
+		logf("campaign %d/%d seed=%d %s on %s decoy=%v (elapsed %s)", k+1, *count, seed, v.Class, v.Target, opt.Decoy, time.Since(started).Round(time.Minute))
+		l, err := chaos.Run(ctx, e, v, opt)
+		if err != nil {
+			failed++
+			failStreak++
+			logf("campaign seed=%d FAILED: %v", seed, err)
+			if rerr := chaos.RevertAll(context.WithoutCancel(ctx), e); rerr != nil {
+				return fmt.Errorf("revert after failure: %w (original: %v)", rerr, err)
+			}
+			if failStreak >= 3 {
+				return fmt.Errorf("3 consecutive failures; stopping (last: %w)", err)
+			}
+			continue
+		}
+		failStreak = 0
+		ok++
+		logf("campaign seed=%d -> %s impact=%s split=%s", seed, l.IncidentID, l.Impact, l.Split)
+	}
+	logf("campaign finished: %d recorded, %d skipped (already done), %d failed in %s", ok, skipped, failed, time.Since(started).Round(time.Minute))
+	return nil
+}

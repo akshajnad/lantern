@@ -29,6 +29,7 @@ var commands = []command{
 	{"inject", "inject one fault, verify impact, revert, write label", runInject},
 	{"revert", "revert everything in the active state (--all)", runRevert},
 	{"smoke", "inject/verify/revert every class once", runSmoke},
+	{"campaign", "record N labelled incidents with fixtures (resumable)", runCampaign},
 	{"gate", "show faultgate listener state", runGate},
 }
 

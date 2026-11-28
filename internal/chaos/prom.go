@@ -65,9 +65,13 @@ func (a Alert) Key() string {
 // appAlert reports whether an alert concerns the app (our rules, or default
 // kube alerts scoped to the boutique namespace).
 func appAlert(l map[string]string) bool {
+	// The load generator is test tooling, not part of the system under test.
+	if strings.HasPrefix(l["pod"], "loadgenerator") || l["deployment"] == "loadgenerator" || l["service"] == "loadgenerator" {
+		return false
+	}
 	switch l["alertname"] {
 	case "ServiceErrorRateHigh", "DependencyErrorRateHigh", "ServiceLatencyP95High", "FrontendTrafficDrop",
-		"PodRestarting", "ContainerOOMKilled", "CPUThrottlingHigh", "DeploymentReplicasUnavailable":
+		"PodRestarting", "ContainerOOMKilled", "ContainerCPUThrottled", "DeploymentReplicasUnavailable":
 		return l["namespace"] == "" || l["namespace"] == kube.AppNamespace
 	}
 	return l["namespace"] == kube.AppNamespace && strings.HasPrefix(l["alertname"], "Kube")

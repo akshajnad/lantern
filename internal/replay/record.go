@@ -591,7 +591,7 @@ func (r *Recorder) alerts(ctx context.Context, w Window) ([]AlertInterval, error
 				cur = nil
 			}
 			if cur == nil {
-				cur = &AlertInterval{Name: s.Metric["alertname"], Service: s.Metric["service"], Labels: s.Metric, FiringAt: time.Unix(ts, 0).UTC()}
+				cur = &AlertInterval{Name: s.Metric["alertname"], Service: AlertService(s.Metric), Labels: s.Metric, FiringAt: time.Unix(ts, 0).UTC()}
 				cur.Summary = alertSummary(s.Metric)
 			}
 			lastT = ts
@@ -607,19 +607,38 @@ func (r *Recorder) alerts(ctx context.Context, w Window) ([]AlertInterval, error
 }
 
 func appAlertLabels(l map[string]string) bool {
+	// The load generator is test tooling, not part of the system under test.
+	if strings.HasPrefix(l["pod"], "loadgenerator") || l["deployment"] == "loadgenerator" || l["service"] == "loadgenerator" {
+		return false
+	}
 	switch l["alertname"] {
 	case "ServiceErrorRateHigh", "DependencyErrorRateHigh", "ServiceLatencyP95High", "FrontendTrafficDrop",
-		"PodRestarting", "ContainerOOMKilled", "CPUThrottlingHigh", "DeploymentReplicasUnavailable":
+		"PodRestarting", "ContainerOOMKilled", "ContainerCPUThrottled", "DeploymentReplicasUnavailable":
 		return l["namespace"] == "" || l["namespace"] == kube.AppNamespace
 	}
 	return l["namespace"] == kube.AppNamespace && strings.HasPrefix(l["alertname"], "Kube")
 }
 
-func alertSummary(l map[string]string) string {
-	subj := l["service"]
-	if subj == "" {
-		subj = l["pod"]
+var podSuffix = regexp.MustCompile(`-[a-z0-9]{8,10}-[a-z0-9]{5}$`)
+
+// AlertService is the service an alert is about. Default kube-prometheus
+// alerts label `service` with the exporter (kps-kube-state-metrics), so derive
+// it from the deployment or pod instead.
+func AlertService(l map[string]string) string {
+	if s := l["service"]; s != "" && !strings.HasPrefix(s, "kps-") {
+		return s
 	}
+	if d := l["deployment"]; d != "" {
+		return d
+	}
+	if p := l["pod"]; p != "" {
+		return podSuffix.ReplaceAllString(p, "")
+	}
+	return l["service_name"]
+}
+
+func alertSummary(l map[string]string) string {
+	subj := AlertService(l)
 	if s := l["span_name"]; s != "" {
 		return fmt.Sprintf("%s on %s (%s)", l["alertname"], subj, s)
 	}

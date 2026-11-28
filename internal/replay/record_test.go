@@ -67,3 +67,22 @@ func TestInfraFilter(t *testing.T) {
 		}
 	}
 }
+
+func TestAlertService(t *testing.T) {
+	cases := []struct {
+		l    map[string]string
+		want string
+	}{
+		{map[string]string{"service": "frontend"}, "frontend"},
+		{map[string]string{"service": "kps-kube-state-metrics", "pod": "cartservice-86c46b6466-csvmg"}, "cartservice"},
+		{map[string]string{"service": "kps-kube-state-metrics", "deployment": "checkoutservice"}, "checkoutservice"},
+	}
+	for _, c := range cases {
+		if got := AlertService(c.l); got != c.want {
+			t.Errorf("AlertService(%v) = %q, want %q", c.l, got, c.want)
+		}
+	}
+	if appAlertLabels(map[string]string{"alertname": "KubePodCrashLooping", "namespace": "boutique", "pod": "loadgenerator-5748774f85-tkp5c"}) {
+		t.Error("loadgenerator alerts must be excluded")
+	}
+}

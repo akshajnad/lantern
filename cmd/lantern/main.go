@@ -1,0 +1,22 @@
+// Command lantern is the investigation CLI. Phase 1 ships only the fixture
+// tooling; `investigate` and `eval` arrive in Phase 2.
+//
+//	lantern fixtures verify [--labels labels] fixtures/v1
+package main
+
+import (
+	"fmt"
+	"os"
+)
+
+func main() {
+	if len(os.Args) >= 3 && os.Args[1] == "fixtures" && os.Args[2] == "verify" {
+		if err := fixturesVerify(os.Args[3:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern fixtures verify:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	fmt.Fprintln(os.Stderr, "usage: lantern fixtures verify [--labels dir] <fixtures-dir>")
+	os.Exit(2)
+}

@@ -26,7 +26,9 @@ defaultRules:
     kubePrometheusGeneral: false
     kubePrometheusNodeRecording: false
     kubernetesApps: true
-    kubernetesResources: true
+    # Off: its CPUThrottlingHigh (>25%) fires constantly for bursty
+    # Node/Python services; Lantern's ContainerCPUThrottled (>50%) replaces it.
+    kubernetesResources: false
     kubernetesStorage: false
     kubernetesSystem: false
     kubeSchedulerAlerting: false
