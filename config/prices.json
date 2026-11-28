@@ -1,0 +1,11 @@
+{
+  "_comment": "USD per 1M tokens, standard paid tier, effective-dated (ADR-009). Source: aistudio.google.com/docs/pricing, read 2026-11-27.",
+  "prices": [
+    {"model": "gemini-3.8-flash",      "from": "2026-09-02", "input_per_m": 0.75, "output_per_m": 3.75},
+    {"model": "gemini-3.8-flash",      "from": "2027-01-01", "input_per_m": 1.50, "output_per_m": 7.50},
+    {"model": "gemini-3.1-flash-lite", "from": "2026-05-07", "input_per_m": 0.25, "output_per_m": 1.50},
+    {"model": "gemini-3.5-flash-lite", "from": "2026-07-21", "input_per_m": 0.30, "output_per_m": 2.50},
+    {"model": "gemma4:e4b",            "from": "2026-01-01", "input_per_m": 0,    "output_per_m": 0},
+    {"model": "fake",                  "from": "2026-01-01", "input_per_m": 0,    "output_per_m": 0}
+  ]
+}
