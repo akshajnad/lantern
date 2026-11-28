@@ -39,33 +39,41 @@ config:
         ttl: 10s
         max_items: 5000
   processors:
+    # Kubelet gRPC/HTTP probes are not user traffic: they would show up as
+    # "user -> svc" edges and dilute RED metrics.
+    filter/healthchecks:
+      error_mode: ignore
+      traces:
+        span:
+          - 'IsMatch(name, "^(grpc\\.)?grpc\\.health\\.v1\\.Health/.*")'
+          - 'IsMatch(name, ".*/_healthz$")'
     resource/events:
       attributes:
         - key: service.name
           value: k8s-events
           action: upsert
   exporters:
-    otlp/tempo:
+    otlp_grpc/tempo:
       endpoint: tempo.observability.svc:4317
       tls:
         insecure: true
-    otlphttp/prometheus:
+    otlp_http/prometheus:
       endpoint: http://kps-prometheus.observability.svc:9090/api/v1/otlp
       tls:
         insecure: true
-    otlphttp/loki:
+    otlp_http/loki:
       endpoint: http://loki.observability.svc:3100/otlp
   service:
     pipelines:
       traces:
         receivers: [otlp]
-        processors: [memory_limiter, k8sattributes, batch]
-        exporters: [otlp/tempo, spanmetrics, servicegraph]
+        processors: [memory_limiter, filter/healthchecks, k8s_attributes, batch]
+        exporters: [otlp_grpc/tempo, spanmetrics, servicegraph]
       metrics:
         receivers: [spanmetrics, servicegraph]
         processors: [memory_limiter, batch]
-        exporters: [otlphttp/prometheus]
+        exporters: [otlp_http/prometheus]
       logs:
         receivers: [k8sobjects]
         processors: [memory_limiter, resource/events, batch]
-        exporters: [otlphttp/loki]
+        exporters: [otlp_http/loki]

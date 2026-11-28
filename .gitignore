@@ -4,3 +4,4 @@ bin/
 .env
 /eval/reports/*/raw/
 /eval/cache/
+.cache/

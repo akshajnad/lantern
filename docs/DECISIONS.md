@@ -5,13 +5,24 @@ Format: each ADR has Status, Context, Decision, Consequences. Superseded ADRs st
 ---
 
 ## ADR-001: Agent graph on ADK for Go v2 (`google.golang.org/adk/v2`)
-**Status:** Accepted, provisional until the Week 1 spike passes (2026-11-27)
+**Status:** Accepted. Spike passed 2026-11-27 (`spikes/adkgraph`)
 
 **Context.** Spec prefers Go. ADK Go 2.0 (June 2026) added a graph workflow engine. Current release is v2.8.0 (2026-11-16): `workflow.NewFunctionNode`, `NewEdgeBuilder` with `AddFanOut`/`AddFanIn`/`AddRoutes`, durable human-in-the-loop via `workflow.NewRequestInputEvent`, per-node retry and timeout, and OTel GenAI semconv spans. No explicit stability label on the workflow package, and v2.7/v2.8 each shipped a breaking change.
 
 **Decision.** Use ADK Go v2.8.0, pinned. Wrap it in `internal/graph` so nodes are plain Go functions and ADK types don't leak into domain packages.
 
 **Kill criterion.** The Week 1 spike (`spikes/adkgraph`) must show fan-out/fan-in, one HITL interrupt and resume, an Ollama-backed model, and an MCP toolset, within one working day. If it fails, move the graph to ADK Python 2.x (managed with uv). Go keeps obs-mcp, chaos, the recorder, and the eval harness.
+
+**Spike result (2026-11-27).** All four criteria passed in `go run ./spikes/adkgraph`:
+1. Three function nodes fan out and a `JoinNode` fans them back in.
+2. Each node reads through an MCP server (go-sdk v1.8.0, in-memory transport).
+3. An `llmagent` node on `gemma4:e4b` via `openaimodel` + Ollama `/v1/responses` answered in about 16 s and cited the evidence IDs.
+4. An L2-style approval gate paused and resumed.
+
+Findings that shape the build:
+- **Resume mode must be explicit.** Gate nodes need `NodeConfig{RerunOnResume: new(true)}`. The engine default is *handoff*, which routes the human's reply to the node's successor. A gate with no successor therefore resumes silently and does nothing, and our first spike run "passed" until we asserted on the gate's output.
+- **Gemma's thinking leaks.** Its thinking text comes back as ordinary text parts through Ollama's Responses API, not as thought parts. The ranker must disable thinking, or parse a structured JSON answer and ignore the preamble.
+- **RAM.** `gemma4:e4b` is 8.1B parameters (nvfp4) and uses about 9 GB resident, not the 4 GB budgeted. Run it only with the cluster down, or use `gemma4:e2b`.
 
 **Consequences.** Single-language core. Requires Go ≥ 1.26.10 (we use 1.27.x). We absorb some API churn on upgrades.
 
@@ -137,3 +148,14 @@ Both modes run in passthrough at rest (see ADR-005) and are controlled through a
 - No GKE; kind stands in for it.
 - The A2A endpoint is cut unless phase 4 finishes early.
 - The Historian indexes the dev split only, because near-duplicate incidents would inflate held-out accuracy. It is reported as an ablation.
+
+---
+
+## ADR-014: Build Online Boutique images natively for arm64
+**Status:** Accepted (2026-11-27)
+
+**Context.** Every published Online Boutique v0.10.7 image (both the `online-boutique-ci` and `google-samples` registries) is amd64-only. Under QEMU emulation on Apple Silicon, `cartservice` (.NET 10) can't start at all: `Failed to create CoreCLR, HRESULT: 0x8007000E`. Emulation would also inflate CPU use several times over, which distorts the `cpu_throttle` fault and eats the 6-CPU budget.
+
+**Decision.** `scripts/build-boutique.sh` builds all 11 services from the v0.10.7 source tag with `docker buildx --platform linux/arm64`, tags them `lantern/<svc>:v0.10.7`, and `kind load`s them. The overlay rewrites image names with kustomize `images:`. The upstream Dockerfiles already honour BuildKit's `TARGETARCH`, so no source changes are needed.
+
+**Consequences.** The first `make up` takes about 15 extra minutes; later runs use the cache. Local images also make it easy to build deliberately broken variants for `bad_rollout`.

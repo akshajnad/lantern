@@ -27,13 +27,13 @@ config:
         log_record:
           - 'resource.attributes["k8s.namespace.name"] != "boutique" and resource.attributes["k8s.namespace.name"] != "lantern"'
   exporters:
-    otlphttp/loki:
+    otlp_http/loki:
       endpoint: http://loki.observability.svc:3100/otlp
   service:
     pipelines:
       logs:
-        receivers: [filelog]
-        processors: [memory_limiter, k8sattributes, filter/namespaces, batch]
-        exporters: [otlphttp/loki]
+        receivers: [file_log]
+        processors: [memory_limiter, k8s_attributes, filter/namespaces, batch]
+        exporters: [otlp_http/loki]
       metrics: null
       traces: null

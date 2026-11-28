@@ -35,7 +35,8 @@ $H otel-gateway open-telemetry/opentelemetry-collector --version "$OTEL_CHART" -
 $H otel-agent open-telemetry/opentelemetry-collector --version "$OTEL_CHART" -f deploy/helm/otel-agent.yaml
 
 if [ -d deploy/boutique ] && [ -f deploy/boutique/kustomization.yaml ]; then
-  log "online boutique $BOUTIQUE_REF"
+  log "online boutique $BOUTIQUE_REF (native arm64 build)"
+  ./scripts/build-boutique.sh
   kubectl apply -k deploy/boutique
   kubectl -n boutique wait --for=condition=available deploy --all --timeout=10m
 fi

@@ -5,7 +5,116 @@ namespace: boutique
 resources:
   - namespace.yaml
   - upstream/kubernetes-manifests.yaml
+# Native arm64 builds from the same tag (scripts/build-boutique.sh, ADR-014).
+images:
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/adservice
+    newName: lantern/adservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/cartservice
+    newName: lantern/cartservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/checkoutservice
+    newName: lantern/checkoutservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/currencyservice
+    newName: lantern/currencyservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/emailservice
+    newName: lantern/emailservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/frontend
+    newName: lantern/frontend
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/loadgenerator
+    newName: lantern/loadgenerator
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/paymentservice
+    newName: lantern/paymentservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/productcatalogservice
+    newName: lantern/productcatalogservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/recommendationservice
+    newName: lantern/recommendationservice
+    newTag: v0.10.7
+  - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/shippingservice
+    newName: lantern/shippingservice
+    newTag: v0.10.7
 patches:
+  # Bursty Python: ~30m average but 26% CFS-throttled at the 200m limit,
+  # which would keep CPUThrottlingHigh firing at steady state.
+  - target: {kind: Deployment, name: recommendationservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: 500m
+  # Bursty Python: ~30m average but 26% CFS-throttled at the 200m limit,
+  # which would keep CPUThrottlingHigh firing at steady state.
+  - target: {kind: Deployment, name: emailservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/cpu
+        value: 500m
+  # Python + OTel imports take >15s at a 200m CPU limit; without a startup
+  # probe the liveness probe kills recommendationservice before it ever listens.
+  - target: {kind: Deployment, name: recommendationservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: recommendationservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                startupProbe:
+                  grpc:
+                    port: 8080
+                  periodSeconds: 2
+                  failureThreshold: 45
+  # Python + OTel imports take >15s at a 200m CPU limit; without a startup
+  # probe the liveness probe kills emailservice before it ever listens.
+  - target: {kind: Deployment, name: emailservice}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: emailservice
+      spec:
+        template:
+          spec:
+            containers:
+              - name: server
+                startupProbe:
+                  grpc:
+                    port: 8080
+                  periodSeconds: 2
+                  failureThreshold: 45
+  # Tracing (OTel SDK) pushes cartservice past its upstream 128Mi limit on arm64.
+  - target: {kind: Deployment, name: cartservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 256Mi
+  # Tracing (OTel SDK) pushes currencyservice past its upstream 128Mi limit on arm64.
+  - target: {kind: Deployment, name: currencyservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 256Mi
+  # Tracing (OTel SDK) pushes paymentservice past its upstream 128Mi limit on arm64.
+  - target: {kind: Deployment, name: paymentservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 256Mi
+  # Tracing (OTel SDK) pushes emailservice past its upstream 128Mi limit on arm64.
+  - target: {kind: Deployment, name: emailservice}
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 256Mi
   # No cloud LB on kind; the shop is reached through the TLS edge instead.
   - target: {kind: Service, name: frontend-external}
     patch: |-

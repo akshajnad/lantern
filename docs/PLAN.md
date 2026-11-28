@@ -83,19 +83,24 @@ Machine: M-series, 24 GB RAM, 14 cores. Installed: Go 1.26.1, uv 0.12.19, kubect
   - Baselines: (a) single-prompt dump; (b) rules-only, which is the deterministic ranker without the LLM.
   - An LLM response cache keyed by prompt hash makes reruns free. A spend guard reads `LANTERN_MAX_SPEND_USD` from the ledger.
 
-## RAM budget (colima VM 12 GB, measured and updated in Phase 1)
-| Item | Est. |
-|---|---|
-| kind control plane + kubelet overhead | 1.5 GB |
-| Online Boutique full (11 svcs + redis + loadgen) | ~2.5 GB (trim adservice/Java first if needed) |
-| Prometheus + KSM + node-exporter + Alertmanager | 1.2 GB |
-| Loki monolithic / Tempo monolithic | 0.5 / 0.5 GB |
-| OTel collector (daemonset + events deployment) | 0.4 GB |
-| Grafana (demo only) | 0.2 GB |
-| toxiproxy + faultgate + TLS edge | 0.1 GB |
-| **VM total** | ~7 GB used, 12 GB allotted |
-| macOS + IDE + browser | ~7 GB |
-| Ollama gemma4:e4b | ~4 GB, run with the cluster **down** (replay doesn't need kind) |
+## RAM budget (colima VM 12 GB)
+Measured 2026-11-27 at steady state (8 Locust users, all faults in passthrough), from `container_memory_working_set_bytes` and `free -m` in the VM:
+
+| Item | Estimate | **Measured** |
+|---|---|---|
+| kind control plane + kube-system | 1.5 GB | **836 MiB** (kube-apiserver 566) |
+| Online Boutique (11 svcs + redis + loadgen), native arm64 | ~2.5 GB | **427 MiB** |
+| Observability total | 2.8 GB | **1,395 MiB** |
+| ↳ Grafana | 0.2 GB | 437 MiB (largest; can be disabled outside demos) |
+| ↳ Prometheus | 1.2 GB (with KSM/exporters) | 314 MiB |
+| ↳ Tempo / Loki | 0.5 / 0.5 GB | 279 / 99 MiB |
+| ↳ OTel agent + gateway | 0.4 GB | 81 + 80 MiB |
+| **VM used** (`free -m`) | ~7 GB | **3.8 GB of 11.9 GB** (8.1 GB available) |
+| Ollama gemma4:e4b (host) | 4 GB | **~9 GB** (8.1B nvfp4) |
+
+Takeaways:
+- There is no need to trim Online Boutique.
+- The VM could shrink to 8 GB, which would leave room for Ollama next to the cluster. Re-measure under fault load (OOM/CPU faults, recorder) before shrinking.
 
 ## Budget
 - **LLM (real money, cap $30):**

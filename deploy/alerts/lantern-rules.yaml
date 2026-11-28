@@ -1,0 +1,97 @@
+# Alerts an on-call SRE for Online Boutique would get paged on. Every chaos
+# injection must make at least one of these fire (ADR-006). Each alert carries
+# a `service` label: the service where the symptom is observed, which is
+# often NOT the root cause.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: lantern-boutique
+  namespace: observability
+spec:
+  groups:
+    - name: boutique-slo
+      interval: 15s
+      rules:
+        - alert: ServiceErrorRateHigh
+          expr: |
+            label_replace(
+              sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[2m]))
+              / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[2m]))
+            , "service", "$1", "service_name", "(.*)") > 0.05
+          for: 1m
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.service }} is failing {{ $value | humanizePercentage }} of requests"
+        - alert: DependencyErrorRateHigh
+          # Failures seen by callers (client spans). Catches dependencies
+          # that never see the failing request themselves.
+          expr: |
+            label_replace(
+              sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT",status_code="STATUS_CODE_ERROR"}[2m]))
+              / sum by (service_name, span_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_CLIENT"}[2m]))
+            , "service", "$1", "service_name", "(.*)") > 0.05
+          for: 1m
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.service }} calls to {{ $labels.span_name }} fail {{ $value | humanizePercentage }}"
+        - alert: ServiceLatencyP95High
+          expr: |
+            label_replace(
+              histogram_quantile(0.95, sum by (service_name, le)(rate(traces_span_metrics_duration_milliseconds_bucket{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[2m])))
+            , "service", "$1", "service_name", "(.*)") > 500
+          for: 2m
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.service }} p95 latency {{ $value | humanize }}ms"
+        - alert: FrontendTrafficDrop
+          # Requests reaching the frontend halved vs. 10 minutes ago: users
+          # can't get in (e.g. edge TLS failure).
+          expr: |
+            label_replace(
+              sum(rate(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[2m]))
+              / sum(rate(traces_span_metrics_calls_total{service_name="frontend",span_kind="SPAN_KIND_SERVER"}[2m] offset 10m))
+            , "service", "frontend", "", "") < 0.5
+          for: 1m
+          labels: {severity: page}
+          annotations:
+            summary: "frontend traffic is at {{ $value | humanizePercentage }} of 10m ago"
+    - name: boutique-workloads
+      interval: 15s
+      rules:
+        - alert: PodRestarting
+          expr: |
+            label_replace(
+              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m]))
+            , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$") >= 2
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.pod }} restarted {{ $value | humanize }} times in 5m"
+        - alert: ContainerOOMKilled
+          expr: |
+            label_replace(
+              max by (namespace, pod)(kube_pod_container_status_last_terminated_reason{namespace="boutique",reason="OOMKilled"})
+              and on (namespace, pod)
+              sum by (namespace, pod)(increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m])) > 0
+            , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$")
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.pod }} was OOMKilled"
+        - alert: CPUThrottlingHigh
+          expr: |
+            label_replace(
+              sum by (namespace, pod)(rate(container_cpu_cfs_throttled_periods_total{namespace="boutique",container!=""}[2m]))
+              / sum by (namespace, pod)(rate(container_cpu_cfs_periods_total{namespace="boutique",container!=""}[2m]))
+            , "service", "$1", "pod", "^(.+)-[a-z0-9]{8,10}-[a-z0-9]{5}$") > 0.5
+          for: 2m
+          labels: {severity: ticket}
+          annotations:
+            summary: "{{ $labels.pod }} throttled in {{ $value | humanizePercentage }} of CFS periods"
+        - alert: DeploymentReplicasUnavailable
+          expr: |
+            label_replace(
+              kube_deployment_status_replicas_available{namespace="boutique"} < kube_deployment_spec_replicas{namespace="boutique"}
+            , "service", "$1", "deployment", "(.*)")
+          for: 2m
+          labels: {severity: page}
+          annotations:
+            summary: "{{ $labels.deployment }} has unavailable replicas"
