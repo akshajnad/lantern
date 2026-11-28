@@ -9,7 +9,9 @@ import (
 
 // fingerprints are strings that would reveal the chaos tooling or the answer
 // to an investigating agent (ADR-005). None may appear anywhere in a fixture.
-var fingerprints = regexp.MustCompile(`(?i)faultgate|toxiproxy|lantern-chaos|lantern\.dev/infra|edge-tls-expired|edge-tls-valid|chaos|[a-z]+-direct\b|managedFields|fieldManager|inject`)
+// Short words need boundaries: base64 span IDs contain random letters, and
+// a span ID once contained "chaos" ("Xdchaos+qeU=").
+var fingerprints = regexp.MustCompile(`(?i)faultgate|toxiproxy|lantern-chaos|lantern\.dev/infra|edge-tls-expired|edge-tls-valid|\bchaos\b|[a-z]+-direct\b|managedFields|fieldManager|\binject(ed|ion|or)?\b`)
 
 // Problem is one verification failure.
 type Problem struct {

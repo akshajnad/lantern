@@ -127,3 +127,16 @@ func TestNaNIsReportedAndWriteLeavesNoTmp(t *testing.T) {
 		t.Fatalf("half-written fixture left behind: %v", entries)
 	}
 }
+
+func TestFingerprintsIgnoreRandomIDs(t *testing.T) {
+	fx := sample()
+	fx.Spans[0].SpanID = "Xdchaos+qeU="
+	fx.Spans[0].TraceID = "injectAbc123=="
+	if ps := Verify(fx); len(ps) != 0 {
+		t.Fatalf("base64 IDs flagged as fingerprints: %v", ps)
+	}
+	fx.Logs[0].Body = "chaos experiment injected latency"
+	if ps := Verify(fx); len(ps) == 0 {
+		t.Fatal("real fingerprint missed")
+	}
+}
