@@ -15,7 +15,7 @@ import (
 
 func fixturesVerify(args []string) error {
 	fs := flag.NewFlagSet("verify", flag.ContinueOnError)
-	labelsDir := fs.String("labels", "labels", "directory holding dev.jsonl and heldout.jsonl")
+	labelsDir := fs.String("labels", "labels", "label file, or directory holding dev.jsonl and heldout.jsonl")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -25,8 +25,12 @@ func fixturesVerify(args []string) error {
 	root := fs.Arg(0)
 
 	labels := map[string]label.Label{}
-	for _, s := range []label.Split{label.Dev, label.HeldOut} {
-		ls, err := label.ReadFile(filepath.Join(*labelsDir, string(s)+".jsonl"))
+	files := []string{filepath.Join(*labelsDir, "dev.jsonl"), filepath.Join(*labelsDir, "heldout.jsonl")}
+	if fi, err := os.Stat(*labelsDir); err == nil && !fi.IsDir() {
+		files = []string{*labelsDir} // a single label file, e.g. labels/ci.jsonl
+	}
+	for _, f := range files {
+		ls, err := label.ReadFile(f)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
