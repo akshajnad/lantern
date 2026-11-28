@@ -7,7 +7,7 @@ GO_PKGS := ./...
 -include .env
 export GEMINI_API_KEY GCP_PROJECT
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval demo
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -54,6 +54,9 @@ SPLIT ?= dev
 METHOD ?= rules
 eval: build ## Score investigations against ground truth (SPLIT=dev|heldout|ci, METHOD=rules)
 	$(BIN)/lantern eval --split $(SPLIT) --method $(METHOD)
+
+readme: build ## Regenerate the README results table from eval/reports (never hand-edit it)
+	$(BIN)/lantern readme --split dev
 
 eval-ci: build ## Replay eval on the committed 8-incident CI subset
 	$(BIN)/lantern fixtures verify --labels labels/ci.jsonl fixtures/ci

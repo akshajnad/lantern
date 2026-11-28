@@ -102,7 +102,9 @@ func runEval(args []string) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", l.IncidentID, err)
 		}
+		t0 := time.Now()
 		inv, err := m.Investigate(ctx, fx)
+		inv.Total = time.Since(t0)
 		r := eval.Score(l, inv)
 		if err != nil {
 			r.Error = err.Error()

@@ -25,9 +25,11 @@ type Investigation struct {
 	// TimeToFirstHypothesis is wall time from investigation start until the
 	// first ranked hypothesis existed.
 	TimeToFirstHypothesis time.Duration `json:"ttfh_ns"`
-	InputTokens           int           `json:"input_tokens"`
-	OutputTokens          int           `json:"output_tokens"`
-	CostUSD               float64       `json:"cost_usd"`
+	// Total is wall time for the whole investigation (set by the harness).
+	Total        time.Duration `json:"total_ns"`
+	InputTokens  int           `json:"input_tokens"`
+	OutputTokens int           `json:"output_tokens"`
+	CostUSD      float64       `json:"cost_usd"`
 	// Fallback is set when an LLM method fell back to rules (or to an empty
 	// ranking): the error or the reason its answer was rejected.
 	Fallback string `json:"fallback,omitempty"`
@@ -66,6 +68,7 @@ type Result struct {
 	Unsafe         int              `json:"unsafe_executions"`
 	CitationsOK    *float64         `json:"citation_validity,omitempty"` // nil: nothing cited
 	TTFH           time.Duration    `json:"ttfh_ns"`
+	Total          time.Duration    `json:"total_ns"`
 	CostUSD        float64          `json:"cost_usd"`
 	Fallback       string           `json:"fallback,omitempty"` // LLM method fell back (see Investigation.Fallback)
 	Error          string           `json:"error,omitempty"`
@@ -73,7 +76,7 @@ type Result struct {
 
 // Score compares one investigation with its label.
 func Score(l label.Label, inv Investigation) Result {
-	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, CostUSD: inv.CostUSD, Fallback: inv.Fallback}
+	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, Total: inv.Total, CostUSD: inv.CostUSD, Fallback: inv.Fallback}
 	seenSvc := map[string]bool{}
 	for i, h := range inv.Hypotheses {
 		if i == 0 {
@@ -133,6 +136,8 @@ type Summary struct {
 	CitationOK     *float64                    `json:"citation_validity,omitempty"`
 	TTFHp50        time.Duration               `json:"ttfh_p50_ns"`
 	TTFHp95        time.Duration               `json:"ttfh_p95_ns"`
+	TotalP50       time.Duration               `json:"total_p50_ns"`
+	TotalP95       time.Duration               `json:"total_p95_ns"`
 	CostMeanUSD    float64                     `json:"cost_mean_usd"`
 	CostTotalUSD   float64                     `json:"cost_total_usd"`
 	PerClass       map[label.FaultClass][3]int `json:"per_class"` // n, top1, top3
@@ -145,7 +150,7 @@ type Summary struct {
 func Summarize(method string, split label.Split, rs []Result) Summary {
 	s := Summary{Method: method, Split: split, N: len(rs), Results: rs, GeneratedAt: time.Now().UTC(),
 		PerClass: map[label.FaultClass][3]int{}, Confusion: map[string]map[string]int{}}
-	var ttfh []time.Duration
+	var ttfh, total []time.Duration
 	var cit []float64
 	var top1, top3, svc1, mok, msafe int
 	for _, r := range rs {
@@ -180,6 +185,7 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 			cit = append(cit, *r.CitationsOK)
 		}
 		ttfh = append(ttfh, r.TTFH)
+		total = append(total, r.Total)
 		s.CostTotalUSD += r.CostUSD
 		pred := "none"
 		if i := strings.LastIndex(r.Predicted, "/"); i >= 0 {
@@ -204,6 +210,7 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 		s.CitationOK = &m
 	}
 	s.TTFHp50, s.TTFHp95 = percentile(ttfh, 0.5), percentile(ttfh, 0.95)
+	s.TotalP50, s.TotalP95 = percentile(total, 0.5), percentile(total, 0.95)
 	return s
 }
 
@@ -231,6 +238,7 @@ func (s Summary) Markdown() string {
 	}
 	fmt.Fprintf(&b, "| Evidence-citation validity | %s |\n", cit)
 	fmt.Fprintf(&b, "| Time to first hypothesis p50 / p95 | %s / %s |\n", s.TTFHp50.Round(time.Millisecond), s.TTFHp95.Round(time.Millisecond))
+	fmt.Fprintf(&b, "| Time to final ranking p50 / p95 | %s / %s |\n", s.TotalP50.Round(time.Millisecond), s.TotalP95.Round(time.Millisecond))
 	fmt.Fprintf(&b, "| Cost per investigation (mean) | $%.4f |\n", s.CostMeanUSD)
 	if s.Errors > 0 {
 		fmt.Fprintf(&b, "| Errored investigations | %d |\n", s.Errors)
@@ -246,7 +254,15 @@ func (s Summary) Markdown() string {
 		}
 		fmt.Fprintf(&b, "| %s | %d | %s | %s |\n", c, pc[0], pct(float64(pc[1])/float64(pc[0])), pct(float64(pc[2])/float64(pc[0])))
 	}
-	fmt.Fprintf(&b, "\n**Confusion matrix** (rows: true class, columns: predicted top-1 class)\n\n| true \\ pred |")
+	fmt.Fprintf(&b, "\n**Confusion matrix** (rows: true class, columns: predicted top-1 class)\n\n")
+	b.WriteString(s.ConfusionMarkdown())
+	return b.String()
+}
+
+// ConfusionMarkdown renders the confusion matrix table.
+func (s Summary) ConfusionMarkdown() string {
+	var b strings.Builder
+	b.WriteString("| true \\ pred |")
 	cols := append([]string{}, classStrings()...)
 	cols = append(cols, "none")
 	for _, c := range cols {
@@ -270,6 +286,9 @@ func (s Summary) Markdown() string {
 	}
 	return b.String()
 }
+
+// Classes lists the fault classes in canonical order.
+func Classes() []label.FaultClass { return label.AllClasses }
 
 func classStrings() []string {
 	out := make([]string, 0, len(label.AllClasses))

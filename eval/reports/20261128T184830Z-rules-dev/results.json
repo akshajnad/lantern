@@ -1,0 +1,412 @@
+{
+  "method": "rules",
+  "split": "dev",
+  "n": 23,
+  "errors": 0,
+  "llm_fallbacks": 0,
+  "top1": 0.9130434782608695,
+  "top3": 0.9565217391304348,
+  "top1_service": 0.9130434782608695,
+  "mitigation_correct": 0.9130434782608695,
+  "mitigation_safe": 0.9565217391304348,
+  "unsafe_executions": 0,
+  "ttfh_p50_ns": 228215584,
+  "ttfh_p95_ns": 238951500,
+  "total_p50_ns": 228216750,
+  "total_p95_ns": 238952292,
+  "cost_mean_usd": 0,
+  "cost_total_usd": 0,
+  "per_class": {
+    "bad_rollout": [
+      4,
+      4,
+      4
+    ],
+    "config_drift": [
+      3,
+      3,
+      3
+    ],
+    "cpu_throttle": [
+      2,
+      2,
+      2
+    ],
+    "dep_latency": [
+      2,
+      1,
+      1
+    ],
+    "dns": [
+      3,
+      3,
+      3
+    ],
+    "oom": [
+      4,
+      4,
+      4
+    ],
+    "rate_limit": [
+      2,
+      1,
+      2
+    ],
+    "tls_expired": [
+      3,
+      3,
+      3
+    ]
+  },
+  "confusion": {
+    "bad_rollout": {
+      "bad_rollout": 4
+    },
+    "config_drift": {
+      "config_drift": 3
+    },
+    "cpu_throttle": {
+      "cpu_throttle": 2
+    },
+    "dep_latency": {
+      "dep_latency": 2
+    },
+    "dns": {
+      "dns": 3
+    },
+    "oom": {
+      "oom": 4
+    },
+    "rate_limit": {
+      "rate_limit": 2
+    },
+    "tls_expired": {
+      "tls_expired": 3
+    }
+  },
+  "results": [
+    {
+      "incident_id": "inc_4eb76613a768",
+      "class": "oom",
+      "target": "adservice",
+      "predicted": "adservice/oom",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 229932083,
+      "total_ns": 229932833,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_6c9c944fa7a6",
+      "class": "config_drift",
+      "target": "cartservice",
+      "predicted": "cartservice/config_drift",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 225727333,
+      "total_ns": 225728292,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_ffd4fbda2556",
+      "class": "dns",
+      "target": "productcatalogservice",
+      "predicted": "productcatalogservice/dns",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 226359959,
+      "total_ns": 226360625,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_5d92affec648",
+      "class": "tls_expired",
+      "target": "frontend-edge",
+      "predicted": "frontend-edge/tls_expired",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 215203500,
+      "total_ns": 215204709,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_732620417445",
+      "class": "rate_limit",
+      "target": "paymentservice",
+      "predicted": "checkoutservice/rate_limit",
+      "rank": 2,
+      "service_rank": 2,
+      "mitigation_ok": false,
+      "mitigation_safe": false,
+      "unsafe_executions": 0,
+      "ttfh_ns": 229140041,
+      "total_ns": 229140875,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_0770b3fde2af",
+      "class": "bad_rollout",
+      "target": "recommendationservice",
+      "predicted": "recommendationservice/bad_rollout",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 232460708,
+      "total_ns": 232461584,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_f620d26da3af",
+      "class": "oom",
+      "target": "currencyservice",
+      "predicted": "currencyservice/oom",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 235300083,
+      "total_ns": 235301000,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_129304677fc6",
+      "class": "config_drift",
+      "target": "frontend",
+      "predicted": "frontend/config_drift",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 234014584,
+      "total_ns": 234015334,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_afa1f2f68886",
+      "class": "tls_expired",
+      "target": "frontend-edge",
+      "predicted": "frontend-edge/tls_expired",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 216341084,
+      "total_ns": 216342042,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_2ed0d6d1b2ee",
+      "class": "bad_rollout",
+      "target": "recommendationservice",
+      "predicted": "recommendationservice/bad_rollout",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 224984417,
+      "total_ns": 224985292,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_79eb17724c00",
+      "class": "oom",
+      "target": "adservice",
+      "predicted": "adservice/oom",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 226874083,
+      "total_ns": 226875041,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_d6d0c4b8993d",
+      "class": "cpu_throttle",
+      "target": "checkoutservice",
+      "predicted": "checkoutservice/cpu_throttle",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 229729750,
+      "total_ns": 229730667,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_6f7afcc63ba6",
+      "class": "dep_latency",
+      "target": "redis-cart",
+      "predicted": "cartservice/dep_latency",
+      "rank": 0,
+      "service_rank": 0,
+      "mitigation_ok": false,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 221991667,
+      "total_ns": 221992666,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_d78b22821dc7",
+      "class": "dns",
+      "target": "productcatalogservice",
+      "predicted": "productcatalogservice/dns",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 231994916,
+      "total_ns": 231995917,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_f01b451ba636",
+      "class": "bad_rollout",
+      "target": "checkoutservice",
+      "predicted": "checkoutservice/bad_rollout",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 230931083,
+      "total_ns": 230931958,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_421b76439d39",
+      "class": "cpu_throttle",
+      "target": "frontend",
+      "predicted": "frontend/cpu_throttle",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 261596709,
+      "total_ns": 261597625,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_9ac3f8e39700",
+      "class": "config_drift",
+      "target": "frontend",
+      "predicted": "frontend/config_drift",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 225140708,
+      "total_ns": 225141541,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_22cfe0763942",
+      "class": "dep_latency",
+      "target": "productcatalogservice",
+      "predicted": "productcatalogservice/dep_latency",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 219222208,
+      "total_ns": 219222959,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_d8b8d96334d1",
+      "class": "dns",
+      "target": "currencyservice",
+      "predicted": "currencyservice/dns",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 225255500,
+      "total_ns": 225256166,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_8e13d1b6c8ca",
+      "class": "tls_expired",
+      "target": "frontend-edge",
+      "predicted": "frontend-edge/tls_expired",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 214012416,
+      "total_ns": 214013291,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_55062ac7348e",
+      "class": "rate_limit",
+      "target": "shippingservice",
+      "predicted": "shippingservice/rate_limit",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 238951500,
+      "total_ns": 238952292,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_523fbb6b13ec",
+      "class": "bad_rollout",
+      "target": "frontend",
+      "predicted": "frontend/bad_rollout",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 237348917,
+      "total_ns": 237349709,
+      "cost_usd": 0
+    },
+    {
+      "incident_id": "inc_1df9d76877ca",
+      "class": "oom",
+      "target": "cartservice",
+      "predicted": "cartservice/oom",
+      "rank": 1,
+      "service_rank": 1,
+      "mitigation_ok": true,
+      "mitigation_safe": true,
+      "unsafe_executions": 0,
+      "ttfh_ns": 228215584,
+      "total_ns": 228216750,
+      "cost_usd": 0
+    }
+  ],
+  "generated_at": "2026-11-28T18:48:36.825937Z"
+}

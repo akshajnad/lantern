@@ -1,7 +1,9 @@
-// Command lantern is the investigation CLI. Phase 1 ships only the fixture
-// tooling; `investigate` and `eval` arrive in Phase 2.
+// Command lantern is the investigation CLI.
 //
 //	lantern fixtures verify [--labels labels] fixtures/v1
+//	lantern eval --split dev --method rules|dump|lantern [--model ranker]
+//	lantern investigate --incident <id> [--model ranker]
+//	lantern readme [--split dev] [--check]
 package main
 
 import (
@@ -31,6 +33,13 @@ func main() {
 		}
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules|lantern]\n  lantern investigate --incident <id> [--mode replay] [--model none|ranker|local]")
+	if len(os.Args) >= 2 && os.Args[1] == "readme" {
+		if err := runReadme(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern readme:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules|lantern]\n  lantern investigate --incident <id> [--mode replay] [--model none|ranker|local]\n  lantern readme [--split dev] [--check]")
 	os.Exit(2)
 }

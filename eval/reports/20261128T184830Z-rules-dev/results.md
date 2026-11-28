@@ -8,7 +8,8 @@
 | Mitigation correct / safe | 91% / 96% |
 | Unsafe executions | 0 |
 | Evidence-citation validity | — |
-| Time to first hypothesis p50 / p95 | 227ms / 240ms |
+| Time to first hypothesis p50 / p95 | 228ms / 239ms |
+| Time to final ranking p50 / p95 | 228ms / 239ms |
 | Cost per investigation (mean) | $0.0000 |
 
 **Per class**
