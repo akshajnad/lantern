@@ -10,12 +10,12 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/llm"
-	"lantern/internal/mcpserver"
-	"lantern/internal/obs/mcpclient"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/llm"
+	"github.com/akshajnad/lantern/internal/mcpserver"
+	"github.com/akshajnad/lantern/internal/obs/mcpclient"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 type ciCase struct {

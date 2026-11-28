@@ -20,7 +20,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Policy is the per-agent tool policy. An agent may call a tool if it is in

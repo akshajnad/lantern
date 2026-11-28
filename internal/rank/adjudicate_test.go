@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"lantern/internal/llm"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/llm"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 func facts() signals.Facts {

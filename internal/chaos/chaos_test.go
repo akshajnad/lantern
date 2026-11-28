@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/chaos/label"
 )
 
 func TestAllEightClassesRegistered(t *testing.T) {

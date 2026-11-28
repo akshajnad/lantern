@@ -9,7 +9,7 @@ import (
 	"sort"
 	"time"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 var podSuffix = regexp.MustCompile(`-[a-z0-9]{8,10}-[a-z0-9]{5}$`)
@@ -20,7 +20,6 @@ func PodService(pod string) string { return podSuffix.ReplaceAllString(pod, "") 
 type split struct {
 	base, recent   []float64
 	firstRecent    time.Time
-	firstAnomalous time.Time
 }
 
 func splitSeries(pts []obs.Point, rStart time.Time) split {

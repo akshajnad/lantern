@@ -13,7 +13,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Backend is an obs.Backend backed by MCP tool calls.

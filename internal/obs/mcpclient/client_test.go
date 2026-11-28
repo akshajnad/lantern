@@ -9,10 +9,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/mcpserver"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/mcpserver"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 // Signals computed through MCP must equal signals computed directly.

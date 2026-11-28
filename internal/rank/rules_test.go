@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 // TestCIFixtures ranks each CI incident at its alert time and reports top-1/3.

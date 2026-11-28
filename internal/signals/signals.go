@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Windows relative to the investigation clock.

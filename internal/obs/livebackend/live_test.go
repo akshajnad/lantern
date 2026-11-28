@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Integration test against the kind-lantern testbed. Opt in with

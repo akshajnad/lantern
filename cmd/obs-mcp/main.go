@@ -19,11 +19,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/mcpserver"
-	"lantern/internal/obs"
-	"lantern/internal/obs/livebackend"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/mcpserver"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs/livebackend"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 func main() {

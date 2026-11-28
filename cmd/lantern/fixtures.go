@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 func fixturesVerify(args []string) error {

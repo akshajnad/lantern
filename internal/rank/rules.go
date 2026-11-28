@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 // Hypothesis is one candidate root cause.

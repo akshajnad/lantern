@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
 )
 
 // Prom queries the in-cluster Prometheus through the API server proxy.

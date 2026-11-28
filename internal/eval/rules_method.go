@@ -4,11 +4,11 @@ import (
 	"context"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/rank"
-	"lantern/internal/replay"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/rank"
+	"github.com/akshajnad/lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 // RulesMethod is baseline (b): deterministic signals + the rules ranker, no

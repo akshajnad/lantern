@@ -26,11 +26,11 @@ import (
 	"google.golang.org/adk/v2/session"
 	"google.golang.org/adk/v2/workflow"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/llm"
-	"lantern/internal/obs"
-	"lantern/internal/rank"
-	"lantern/internal/signals"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/llm"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/rank"
+	"github.com/akshajnad/lantern/internal/signals"
 )
 
 // Autonomy levels.

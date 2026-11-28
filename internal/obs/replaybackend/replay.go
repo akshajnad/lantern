@@ -15,8 +15,8 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/obs"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // Backend is a replay obs.Backend.

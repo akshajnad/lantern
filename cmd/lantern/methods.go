@@ -8,13 +8,13 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"lantern/internal/eval"
-	"lantern/internal/graph"
-	"lantern/internal/llm"
-	"lantern/internal/mcpserver"
-	"lantern/internal/obs/mcpclient"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/eval"
+	"github.com/akshajnad/lantern/internal/graph"
+	"github.com/akshajnad/lantern/internal/llm"
+	"github.com/akshajnad/lantern/internal/mcpserver"
+	"github.com/akshajnad/lantern/internal/obs/mcpclient"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // graphMethod runs the full investigation graph against a fixture served by

@@ -13,9 +13,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/wait"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/chaos/label"
-	"lantern/internal/faultgate"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/faultgate"
 )
 
 // Services that sit behind faultgate (deploy/boutique/faultinfra.yaml).

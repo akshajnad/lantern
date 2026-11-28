@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"lantern/internal/graph"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/graph"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // lantern investigate --incident <id> [--mode replay] [--fixtures dir] [--model none|ranker|local] [--autonomy 1] [--json]

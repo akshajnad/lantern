@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"lantern/internal/obs"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 const ciDir = "../../../fixtures/ci"

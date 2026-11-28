@@ -18,7 +18,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
 )
 
 // Recorder snapshots the live testbed into fixtures.

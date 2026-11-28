@@ -8,8 +8,8 @@ import (
 	"os"
 	"time"
 
-	"lantern/internal/chaos"
-	"lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/chaos"
+	"github.com/akshajnad/lantern/internal/chaos/label"
 )
 
 func logf(format string, args ...any) {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Traces groups recent error spans by (service, callee, message template).

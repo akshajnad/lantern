@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/eval"
-	"lantern/internal/graph"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/eval"
+	"github.com/akshajnad/lantern/internal/graph"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // lantern eval --split dev|heldout|ci [--method rules] [--fixtures dir] [--labels path]

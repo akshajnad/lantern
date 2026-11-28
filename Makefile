@@ -3,6 +3,10 @@ SHELL := /bin/bash
 BIN := bin
 GO_PKGS := ./...
 
+# Local secrets (GEMINI_API_KEY, GCP_PROJECT); gitignored.
+-include .env
+export GEMINI_API_KEY GCP_PROJECT
+
 .PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval demo
 
 help: ## Show targets

@@ -13,9 +13,9 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/chaos/label"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // ---- active state (crash-safe revert) --------------------------------------

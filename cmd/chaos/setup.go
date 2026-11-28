@@ -12,8 +12,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/chaos/pki"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/pki"
 )
 
 // Edge DNS names the certificate must cover.

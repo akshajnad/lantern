@@ -128,7 +128,7 @@ func TestSplitRatioAndDeterminism(t *testing.T) {
 	held := 0
 	const n = 3000
 	for s := range int64(n) {
-		if SplitFor(s) != SplitFor(s) {
+		if a, b := SplitFor(s), SplitFor(s); a != b {
 			t.Fatal("SplitFor not deterministic")
 		}
 		if SplitFor(s) == HeldOut {

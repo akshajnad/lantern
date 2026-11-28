@@ -10,8 +10,8 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/faultgate"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/faultgate"
 )
 
 // Gate drives faultgate's admin API through the API server service proxy.

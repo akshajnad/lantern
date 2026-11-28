@@ -1,0 +1,14 @@
+version: "2"
+linters:
+  settings:
+    errcheck:
+      # Close errors on read paths and test helpers carry no information we act on.
+      exclude-functions:
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (net.Listener).Close
+        - (*google.golang.org/grpc.ClientConn).Close
+        - (*github.com/modelcontextprotocol/go-sdk/mcp.ClientSession).Close
+        - (*github.com/klauspost/compress/zstd.Encoder).Close
+    staticcheck:
+      checks: ["all", "-QF1001", "-ST1000", "-ST1003", "-ST1020", "-ST1021", "-ST1022"]

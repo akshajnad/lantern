@@ -17,7 +17,7 @@ import (
 	"syscall"
 	"time"
 
-	"lantern/internal/faultgate"
+	"github.com/akshajnad/lantern/internal/faultgate"
 )
 
 func main() {

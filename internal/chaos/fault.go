@@ -13,8 +13,8 @@ import (
 	"sort"
 	"time"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/chaos/label"
 )
 
 // Env is what faults act through.

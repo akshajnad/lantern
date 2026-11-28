@@ -10,10 +10,10 @@ import (
 	"context"
 	"time"
 
-	"lantern/internal/chaos/kube"
-	"lantern/internal/obs"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/kube"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // Backend is a live obs.Backend.

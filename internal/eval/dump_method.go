@@ -7,12 +7,12 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/chaos/label"
-	"lantern/internal/llm"
-	"lantern/internal/obs"
-	"lantern/internal/obs/replaybackend"
-	"lantern/internal/rank"
-	"lantern/internal/replay"
+	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/llm"
+	"github.com/akshajnad/lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs/replaybackend"
+	"github.com/akshajnad/lantern/internal/rank"
+	"github.com/akshajnad/lantern/internal/replay"
 )
 
 // DumpMethod is baseline (a): every telemetry source for the incident window

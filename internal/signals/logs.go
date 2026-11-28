@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"lantern/internal/obs"
+	"github.com/akshajnad/lantern/internal/obs"
 )
 
 // Template masking, Drain-style: variable tokens become placeholders so that

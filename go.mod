@@ -1,4 +1,4 @@
-module lantern
+module github.com/akshajnad/lantern
 
 go 1.27
 
