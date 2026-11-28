@@ -1,0 +1,16 @@
+# Wrapper around the upstream locustfile: identical user behaviour, but TLS is
+# verified like a browser would. Upstream FastHttpUser defaults to
+# insecure=True, which made an expired edge certificate invisible.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: loadgen-locustfile
+data:
+  lantern_locustfile.py: |
+    import sys
+    sys.path.insert(0, "/loadgen")
+    import locustfile as upstream  # noqa: E402
+
+
+    class WebsiteUser(upstream.WebsiteUser):
+        insecure = False  # verify against SSL_CERT_FILE (the testbed edge CA)

@@ -253,6 +253,11 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 	}
 	l.Params = h.Params
 
+	// The verify window starts once Inject returns: dns and tls faults wait
+	// inside Inject for CoreDNS reload / kubelet Secret sync (up to minutes).
+	if d := time.Since(l.Start); d > 30*time.Second {
+		env.Log("[%s] fault took effect after %s", l.IncidentID, d.Round(time.Second))
+	}
 	first, err := waitFirstAlert(ctx, env, l.Start, opt.VerifyTimeout)
 	switch {
 	case err != nil:

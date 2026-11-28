@@ -90,7 +90,12 @@ type dnsUndo struct {
 }
 
 func (dnsFailure) Class() label.FaultClass { return label.DNSFailure }
-func (dnsFailure) Targets() []string       { return gated }
+
+// Targets are names whose clients re-resolve on reconnect: cartservice's
+// StackExchange.Redis client (redis-cart) and Locust (frontend-edge).
+// Long-lived gRPC channels keep their last good addresses on NXDOMAIN, so
+// failing them would be unrealistic (tested 2026-11-28, ADR-015).
+func (dnsFailure) Targets() []string { return []string{"redis-cart", "frontend-edge"} }
 func (dnsFailure) Plan(string, *rand.Rand) map[string]any {
 	return map[string]any{"rcode": "NXDOMAIN"}
 }
@@ -142,10 +147,16 @@ func (dnsFailure) Inject(ctx context.Context, env *Env, v Variant) (Handle, erro
 	if err := waitResolve(ctx, env, fqdn(v.Target), false, 4*time.Minute); err != nil {
 		return h, err
 	}
-	// Clients hold long-lived gRPC connections; make them reconnect, which
-	// is when they re-resolve and hit NXDOMAIN.
-	_, err = env.Gate.Drop(ctx, v.Target)
-	return h, err
+	// Make clients reconnect, which is when they re-resolve and hit NXDOMAIN.
+	return h, dropClients(ctx, env, v.Target)
+}
+
+func dropClients(ctx context.Context, env *Env, target string) error {
+	if target == "redis-cart" {
+		return env.Tox.Bounce(ctx, "redis-cart")
+	}
+	_, err := env.Gate.Drop(ctx, target)
+	return err
 }
 
 func (dnsFailure) Revert(ctx context.Context, env *Env, h Handle) error {
@@ -166,7 +177,10 @@ func (dnsFailure) Revert(ctx context.Context, env *Env, h Handle) error {
 	if err != nil {
 		return err
 	}
-	return waitResolve(ctx, env, fqdn(h.Target), true, 4*time.Minute)
+	if err := waitResolve(ctx, env, fqdn(h.Target), true, 4*time.Minute); err != nil {
+		return err
+	}
+	return dropClients(ctx, env, h.Target) // reconnect promptly instead of after backoff
 }
 
 func waitResolve(ctx context.Context, env *Env, host string, wantOK bool, timeout time.Duration) error {

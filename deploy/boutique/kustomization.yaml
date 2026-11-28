@@ -6,6 +6,7 @@ resources:
   - namespace.yaml
   - upstream/kubernetes-manifests.yaml
   - faultinfra.yaml
+  - loadgen-locustfile.yaml
 # Native arm64 builds from the same tag (scripts/build-boutique.sh, ADR-014).
 images:
   - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/adservice
@@ -339,7 +340,7 @@ patches:
               - name: main
                 command: ["/bin/sh", "-c"]
                 args:
-                  - exec locust --host="https://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1
+                  - exec locust -f /etc/lantern-loadgen/lantern_locustfile.py --host="https://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1
                 # With a read-only root FS, Locust's psutil monitor gets EROFS
                 # reading /proc/<pid>/stat and Locust exits 2 on the dead
                 # greenlet. Locust is test tooling, not the system under test.
@@ -348,10 +349,13 @@ patches:
                 env:
                   - name: FRONTEND_ADDR
                     value: frontend-edge.boutique.svc:443
-                  - name: REQUESTS_CA_BUNDLE
+                  - name: SSL_CERT_FILE
                     value: /etc/edge-ca/ca.crt
                 volumeMounts:
                   - {name: edge-ca, mountPath: /etc/edge-ca, readOnly: true}
+                  - {name: locustfile, mountPath: /etc/lantern-loadgen, readOnly: true}
             volumes:
               - name: edge-ca
                 configMap: {name: edge-ca}
+              - name: locustfile
+                configMap: {name: loadgen-locustfile}

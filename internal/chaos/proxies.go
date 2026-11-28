@@ -134,3 +134,11 @@ func (t *Toxiproxy) AddLatency(ctx context.Context, proxy string, latencyMs, jit
 func (t *Toxiproxy) RemoveLatency(ctx context.Context, proxy string) error {
 	return t.do(ctx, http.MethodDelete, "/proxies/"+proxy+"/toxics/"+toxicName, nil)
 }
+
+// Bounce disables and re-enables a proxy, closing every live connection.
+func (t *Toxiproxy) Bounce(ctx context.Context, proxy string) error {
+	if err := t.do(ctx, http.MethodPost, "/proxies/"+proxy, map[string]bool{"enabled": false}); err != nil {
+		return err
+	}
+	return t.do(ctx, http.MethodPost, "/proxies/"+proxy, map[string]bool{"enabled": true})
+}
