@@ -13,6 +13,9 @@ import (
 	"time"
 )
 
+// TokenHeader is an alternative to "Authorization: Bearer" for the admin API.
+const TokenHeader = "X-Faultgate-Token"
+
 // Config is faultgate's full configuration.
 type Config struct {
 	Admin      string           `json:"admin"`       // admin API address, e.g. ":9900"
@@ -210,8 +213,13 @@ func (g *Gate) auth(next http.Handler) http.Handler {
 		return next
 	}
 	want := []byte("Bearer " + g.cfg.AdminToken)
+	wantHdr := []byte(g.cfg.AdminToken)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/healthz" && subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+		// X-Faultgate-Token exists because the Kubernetes API server's
+		// service proxy does not forward the Authorization header.
+		ok := subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) == 1 ||
+			subtle.ConstantTimeCompare([]byte(r.Header.Get(TokenHeader)), wantHdr) == 1
+		if r.URL.Path != "/healthz" && !ok {
 			writeErr(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}

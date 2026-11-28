@@ -320,3 +320,24 @@ func TestConfigValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminTokenHeader(t *testing.T) {
+	up := startGRPCUpstream(t)
+	g := startGate(t, ListenerConfig{Name: "x", Listen: "127.0.0.1:0", Upstream: up, Mode: ModeGRPC})
+	req, _ := http.NewRequest("GET", "http://"+g.AdminAddr()+"/v1/state", nil)
+	req.Header.Set(TokenHeader, token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("token header rejected: %d", resp.StatusCode)
+	}
+	req.Header.Set(TokenHeader, "wrong")
+	resp, _ = http.DefaultClient.Do(req)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("wrong token accepted: %d", resp.StatusCode)
+	}
+}

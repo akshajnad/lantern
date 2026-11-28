@@ -5,6 +5,7 @@ namespace: boutique
 resources:
   - namespace.yaml
   - upstream/kubernetes-manifests.yaml
+  - faultinfra.yaml
 # Native arm64 builds from the same tag (scripts/build-boutique.sh, ADR-014).
 images:
   - name: us-central1-docker.pkg.dev/online-boutique-ci/microservices-demo/adservice
@@ -289,3 +290,58 @@ patches:
                     value: shippingservice
                   - name: ENABLE_PROFILER
                     value: "0"
+  # ---- fault infrastructure wiring (ADR-011): Service X -> proxy -> X-direct
+  - target: {kind: Service, name: productcatalogservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 13550}
+  - target: {kind: Service, name: currencyservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 17000}
+  - target: {kind: Service, name: paymentservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 15051}
+  - target: {kind: Service, name: shippingservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 15052}
+  - target: {kind: Service, name: cartservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 17070}
+  - target: {kind: Service, name: recommendationservice}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: faultgate}}
+      - {op: replace, path: /spec/ports/0/targetPort, value: 18080}
+  - target: {kind: Service, name: redis-cart}
+    patch: |-
+      - {op: replace, path: /spec/selector, value: {app: toxiproxy}}
+  # Locust goes through the TLS edge and trusts the testbed CA.
+  - target: {kind: Deployment, name: loadgenerator}
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: loadgenerator
+      spec:
+        template:
+          spec:
+            containers:
+              - name: main
+                command: ["/bin/sh", "-c"]
+                # Not exec: as PID 1, Locust's psutil monitor fails reading
+                # /proc/1/stat (EROFS) and Locust exits 2 on the dead greenlet.
+                args:
+                  - trap 'kill -TERM $pid; wait $pid' TERM INT; locust --host="https://${FRONTEND_ADDR}" --headless -u "${USERS:-10}" -r "${RATE:-1}" 2>&1 & pid=$!; wait $pid
+                env:
+                  - name: FRONTEND_ADDR
+                    value: frontend-edge.boutique.svc:443
+                  - name: REQUESTS_CA_BUNDLE
+                    value: /etc/edge-ca/ca.crt
+                volumeMounts:
+                  - {name: edge-ca, mountPath: /etc/edge-ca, readOnly: true}
+            volumes:
+              - name: edge-ca
+                configMap: {name: edge-ca}

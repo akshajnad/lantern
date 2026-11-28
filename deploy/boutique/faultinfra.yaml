@@ -1,0 +1,251 @@
+# Permanent fault infrastructure (ADR-005, ADR-011). Always in the request
+# path in passthrough so that injecting a fault never changes topology.
+# Pods carry lantern.dev/infra=true; obs-mcp hides them like a service mesh.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: faultgate-config
+  labels: {lantern.dev/infra: "true"}
+data:
+  config.json: |
+    {
+      "admin": ":9900",
+      "listeners": [
+        {
+          "name": "productcatalogservice",
+          "listen": ":13550",
+          "upstream": "productcatalogservice-direct:3550",
+          "mode": "grpc"
+        },
+        {
+          "name": "currencyservice",
+          "listen": ":17000",
+          "upstream": "currencyservice-direct:7000",
+          "mode": "grpc"
+        },
+        {
+          "name": "paymentservice",
+          "listen": ":15051",
+          "upstream": "paymentservice-direct:50051",
+          "mode": "grpc"
+        },
+        {
+          "name": "shippingservice",
+          "listen": ":15052",
+          "upstream": "shippingservice-direct:50051",
+          "mode": "grpc"
+        },
+        {
+          "name": "cartservice",
+          "listen": ":17070",
+          "upstream": "cartservice-direct:7070",
+          "mode": "grpc"
+        },
+        {
+          "name": "recommendationservice",
+          "listen": ":18080",
+          "upstream": "recommendationservice-direct:8080",
+          "mode": "grpc"
+        },
+        {
+          "name": "frontend-edge",
+          "listen": ":8443",
+          "upstream": "frontend:80",
+          "mode": "tls-edge",
+          "cert_file": "/etc/edge-tls/tls.crt",
+          "key_file": "/etc/edge-tls/tls.key"
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: faultgate
+  labels: {app: faultgate, lantern.dev/infra: "true"}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: faultgate}
+  template:
+    metadata:
+      labels: {app: faultgate, lantern.dev/infra: "true"}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 65532, fsGroup: 65532}
+      containers:
+        - name: faultgate
+          image: lantern/faultgate:dev
+          imagePullPolicy: IfNotPresent
+          args: ["-config", "/etc/faultgate/config.json"]
+          env:
+            - name: FAULTGATE_ADMIN_TOKEN
+              valueFrom: {secretKeyRef: {name: faultgate-admin, key: token}}
+          ports:
+            - {name: g-productca, containerPort: 13550}
+            - {name: g-currencys, containerPort: 17000}
+            - {name: g-paymentse, containerPort: 15051}
+            - {name: g-shippings, containerPort: 15052}
+            - {name: g-cartservi, containerPort: 17070}
+            - {name: g-recommend, containerPort: 18080}
+            - {name: edge, containerPort: 8443}
+            - {name: admin, containerPort: 9900}
+          readinessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}
+            limits: {cpu: "1", memory: 128Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts:
+            - {name: config, mountPath: /etc/faultgate}
+            - {name: edge-tls, mountPath: /etc/edge-tls, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: faultgate-config}
+        - name: edge-tls
+          secret: {secretName: edge-tls}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: faultgate-admin
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: faultgate}
+  ports:
+    - {name: admin, port: 9900, targetPort: admin}
+---
+# The shop's TLS entry point: what users (Locust) connect to.
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend-edge
+spec:
+  type: NodePort
+  selector: {app: faultgate}
+  ports:
+    - {name: https, port: 443, targetPort: edge, nodePort: 30443}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: productcatalogservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: productcatalogservice}
+  ports:
+    - {name: grpc, port: 3550, targetPort: 3550}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: currencyservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: currencyservice}
+  ports:
+    - {name: grpc, port: 7000, targetPort: 7000}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: paymentservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: paymentservice}
+  ports:
+    - {name: grpc, port: 50051, targetPort: 50051}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shippingservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: shippingservice}
+  ports:
+    - {name: grpc, port: 50051, targetPort: 50051}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cartservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: cartservice}
+  ports:
+    - {name: grpc, port: 7070, targetPort: 7070}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: recommendationservice-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: recommendationservice}
+  ports:
+    - {name: grpc, port: 8080, targetPort: 8080}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: toxiproxy-config
+  labels: {lantern.dev/infra: "true"}
+data:
+  toxiproxy.json: |
+    [{"name": "redis-cart", "listen": "0.0.0.0:6379", "upstream": "redis-cart-direct:6379", "enabled": true}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: toxiproxy
+  labels: {app: toxiproxy, lantern.dev/infra: "true"}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: toxiproxy}
+  template:
+    metadata:
+      labels: {app: toxiproxy, lantern.dev/infra: "true"}
+    spec:
+      containers:
+        - name: toxiproxy
+          image: ghcr.io/shopify/toxiproxy:2.13.0
+          # No TOXIPROXY_AUTH_TOKEN: the API server's service proxy (our only
+          # path in) doesn't forward Authorization. Cluster-internal testbed
+          # only; accepted in ADR-011.
+          args: ["-host", "0.0.0.0", "-config", "/config/toxiproxy.json"]
+          ports:
+            - {name: redis, containerPort: 6379}
+            - {name: api, containerPort: 8474}
+          readinessProbe:
+            tcpSocket: {port: redis}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 20m, memory: 16Mi}
+            limits: {cpu: 500m, memory: 64Mi}
+          volumeMounts:
+            - {name: config, mountPath: /config}
+      volumes:
+        - name: config
+          configMap: {name: toxiproxy-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: toxiproxy-api
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: toxiproxy}
+  ports:
+    - {name: api, port: 8474, targetPort: api}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis-cart-direct
+  labels: {lantern.dev/infra: "true"}
+spec:
+  selector: {app: redis-cart}
+  ports:
+    - {name: tcp-redis, port: 6379, targetPort: 6379}

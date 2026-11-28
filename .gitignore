@@ -5,3 +5,5 @@ bin/
 /eval/reports/*/raw/
 /eval/cache/
 .cache/
+.chaos/
+labels/smoke/

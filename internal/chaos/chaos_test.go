@@ -1,0 +1,105 @@
+package chaos
+
+import (
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"lantern/internal/chaos/label"
+)
+
+func TestAllEightClassesRegistered(t *testing.T) {
+	if got := Classes(); len(got) != len(label.AllClasses) {
+		t.Fatalf("registered %v, want all of %v", got, label.AllClasses)
+	}
+}
+
+func TestPlanVariantDeterministicAndValid(t *testing.T) {
+	svcRe := regexp.MustCompile(`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`)
+	for _, c := range Classes() {
+		seen := map[string]bool{}
+		for seed := range int64(40) {
+			a, err := PlanVariant(c, seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := PlanVariant(c, seed)
+			if a.Target != b.Target || len(a.Params) != len(b.Params) {
+				t.Fatalf("%s seed %d not deterministic: %+v vs %+v", c, seed, a, b)
+			}
+			if !svcRe.MatchString(a.Target) {
+				t.Fatalf("%s: bad target %q", c, a.Target)
+			}
+			m := label.ExpectedMitigationFor(c, a.Target)
+			if m.Action == "" {
+				t.Fatalf("%s: no mitigation", c)
+			}
+			seen[a.Target] = true
+		}
+		f, _ := Get(c)
+		if len(f.Targets()) > 1 && len(seen) < 2 {
+			t.Errorf("%s: 40 seeds only ever picked %v", c, seen)
+		}
+	}
+}
+
+func TestWrongPort(t *testing.T) {
+	cases := map[string]string{"currencyservice:7000": "currencyservice:7001", "redis-cart:6379": "redis-cart:6380"}
+	for in, want := range cases {
+		if got, err := wrongPort(in); err != nil || got != want {
+			t.Errorf("wrongPort(%q) = %q, %v", in, got, err)
+		}
+	}
+	if _, err := wrongPort("noport"); err == nil {
+		t.Error("expected error for address without port")
+	}
+}
+
+func TestWithTag(t *testing.T) {
+	cases := map[string]string{
+		"lantern/frontend:v0.10.7":                  "lantern/frontend:v0.10.8",
+		"lantern/frontend":                          "lantern/frontend:v0.10.8",
+		"registry.local:5000/lantern/frontend:v1.0": "registry.local:5000/lantern/frontend:v0.10.8",
+	}
+	for in, want := range cases {
+		if got := withTag(in, "v0.10.8"); got != want {
+			t.Errorf("withTag(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestInsertNXDOMAINAgainstKindCorefile(t *testing.T) {
+	b, err := os.ReadFile("testdata/Corefile.kind-v0.33")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := InsertNXDOMAIN(string(b), "currencyservice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := strings.Index(out, "template IN ANY boutique.svc.cluster.local")
+	k8s := strings.Index(out, "kubernetes cluster.local")
+	if tmpl < 0 || k8s < 0 || tmpl > k8s {
+		t.Fatalf("template must precede the kubernetes plugin:\n%s", out)
+	}
+	if !strings.Contains(out, `match "^currencyservice\.boutique\.svc\.cluster\.local\.$"`) || !strings.Contains(out, "fallthrough\n    }") {
+		t.Fatalf("unexpected template block:\n%s", out)
+	}
+	// The regex must match only the target FQDN.
+	re := regexp.MustCompile(`^currencyservice\.boutique\.svc\.cluster\.local\.$`)
+	if !re.MatchString("currencyservice.boutique.svc.cluster.local.") || re.MatchString("currencyservice-direct.boutique.svc.cluster.local.") {
+		t.Fatal("regex scope wrong")
+	}
+	if strings.Count(out, "{") != strings.Count(out, "}") {
+		t.Fatal("unbalanced braces")
+	}
+}
+
+func TestDecoysNeverTargetTLSEdge(t *testing.T) {
+	for _, d := range DecoyTargets {
+		if d == "frontend-edge" || d == "redis-cart" {
+			t.Fatalf("decoy %q is not a Deployment we roll", d)
+		}
+	}
+}

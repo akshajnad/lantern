@@ -28,7 +28,12 @@ build() {
 }
 export -f build; export SRC TAG
 printf '%s\n' "${SERVICES[@]}" | xargs -P "${JOBS:-3}" -I{} bash -c 'build {}'
+# Decoy tag: v0.10.8 is the *same* binary under a new version. Decoy rollouts
+# (benign noise) and bad rollouts both bump to it, so an image change alone
+# never identifies the root cause (ADR-005).
+DECOY_TAG=v0.10.8
 for s in "${SERVICES[@]}"; do
-  kind load docker-image --name lantern "lantern/$s:$TAG" >/dev/null
+  docker tag "lantern/$s:$TAG" "lantern/$s:$DECOY_TAG"
+  kind load docker-image --name lantern "lantern/$s:$TAG" "lantern/$s:$DECOY_TAG" >/dev/null
 done
 echo "[build] loaded ${#SERVICES[@]} images into kind"
