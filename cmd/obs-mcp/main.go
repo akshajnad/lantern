@@ -21,12 +21,13 @@ import (
 
 	"lantern/internal/mcpserver"
 	"lantern/internal/obs"
+	"lantern/internal/obs/livebackend"
 	"lantern/internal/obs/replaybackend"
 	"lantern/internal/replay"
 )
 
 func main() {
-	mode := flag.String("mode", "replay", "backend: replay (live coming next)")
+	mode := flag.String("mode", "replay", "backend: replay | live (kind-lantern testbed)")
 	fixture := flag.String("fixture", "", "fixture directory (replay mode)")
 	httpAddr := flag.String("http", "", "serve streamable HTTP on this address instead of stdio")
 	auditPath := flag.String("audit", "", "append audit records (JSONL) to this file")
@@ -46,6 +47,12 @@ func main() {
 			fail(log, err.Error())
 		}
 		backend = replaybackend.New(fx)
+	case "live":
+		lb, err := livebackend.New()
+		if err != nil {
+			fail(log, err.Error())
+		}
+		backend = lb
 	default:
 		fail(log, fmt.Sprintf("unsupported mode %q", *mode))
 	}

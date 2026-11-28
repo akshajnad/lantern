@@ -324,9 +324,20 @@ type auditEvent struct {
 func (r *Recorder) changes(ctx context.Context, w Window, pre Snapshot) ([]Change, error) {
 	// Look back further than the window: a deploy 20 minutes before the
 	// alert is exactly the kind of change an SRE wants to see.
-	from := w.Start.Add(-30 * time.Minute)
+	return r.Changes(ctx, w.Start.Add(-30*time.Minute), w.End, pre, time.Time{})
+}
+
+// Changes builds change records from audit events in [from, to]. Events in
+// [baselineFrom, from) only establish each object's previous version for
+// diffing (live mode has no pre-incident snapshot).
+func (r *Recorder) Changes(ctx context.Context, from, to time.Time, pre Snapshot, baselineFrom time.Time) ([]Change, error) {
+	scanFrom := from
+	if !baselineFrom.IsZero() && baselineFrom.Before(from) {
+		scanFrom = baselineFrom
+	}
+	w := Window{Start: from, End: to}
 	var evs []auditEvent
-	err := r.lokiRange(ctx, `{service_name="k8s-audit"}`, from, w.End, 20000, func(_ time.Time, _ map[string]string, line string) {
+	err := r.lokiRange(ctx, `{service_name="k8s-audit"}`, scanFrom, w.End, 50000, func(_ time.Time, _ map[string]string, line string) {
 		var e auditEvent
 		if json.Unmarshal([]byte(line), &e) != nil || e.Stage != "ResponseComplete" || e.ResponseStatus.Code >= 300 {
 			return
@@ -406,6 +417,9 @@ func (r *Recorder) changes(ctx context.Context, w Window, pre Snapshot) ([]Chang
 			c.Kind, c.Summary = "pod", fmt.Sprintf("pod %s resized in place", o.Name)
 		default:
 			continue // pod create/delete churn is not a change an SRE tracks
+		}
+		if c.TS.Before(from) {
+			continue // baseline-only event: it set prev state above
 		}
 		out = append(out, c)
 	}
@@ -550,14 +564,24 @@ func (r *Recorder) promRange(ctx context.Context, q string, w Window) ([]struct 
 }
 
 func (r *Recorder) metrics(ctx context.Context, w Window) ([]Series, error) {
-	names := make([]string, 0, len(MetricCatalog))
-	for n := range MetricCatalog {
-		names = append(names, n)
+	return r.MetricsFor(ctx, w, nil)
+}
+
+// MetricsFor queries catalog metrics over a window (nil names = all).
+func (r *Recorder) MetricsFor(ctx context.Context, w Window, names []string) ([]Series, error) {
+	if names == nil {
+		for n := range MetricCatalog {
+			names = append(names, n)
+		}
 	}
 	sort.Strings(names)
 	var out []Series
 	for _, name := range names {
-		res, err := r.promRange(ctx, MetricCatalog[name], w)
+		q, ok := MetricCatalog[name]
+		if !ok {
+			return nil, fmt.Errorf("unknown metric %q", name)
+		}
+		res, err := r.promRange(ctx, q, w)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
@@ -820,3 +844,17 @@ func (r *Recorder) trace(ctx context.Context, id string, w Window) ([]Span, erro
 	}
 	return out, nil
 }
+
+// Logs returns app log lines in a window.
+func (r *Recorder) Logs(ctx context.Context, w Window) ([]LogRecord, error) { return r.logs(ctx, w) }
+
+// Events returns Kubernetes events in a window.
+func (r *Recorder) Events(ctx context.Context, w Window) ([]Event, error) { return r.events(ctx, w) }
+
+// Alerts returns alert firing intervals in a window.
+func (r *Recorder) Alerts(ctx context.Context, w Window) ([]AlertInterval, error) {
+	return r.alerts(ctx, w)
+}
+
+// Traces returns sampled spans in a window.
+func (r *Recorder) Traces(ctx context.Context, w Window) ([]Span, error) { return r.traces(ctx, w) }
