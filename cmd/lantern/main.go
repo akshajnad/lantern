@@ -17,6 +17,13 @@ func main() {
 		}
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage: lantern fixtures verify [--labels dir] <fixtures-dir>")
+	if len(os.Args) >= 2 && os.Args[1] == "eval" {
+		if err := runEval(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern eval:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules]")
 	os.Exit(2)
 }

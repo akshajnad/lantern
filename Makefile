@@ -46,8 +46,14 @@ verify: build ## Verify every fixture against its label (Phase 1 acceptance)
 revert: build ## Emergency: revert every active fault
 	$(BIN)/chaos revert --all
 
-eval: build ## Score investigations against ground truth (SPLIT=dev|heldout)
-	$(BIN)/lantern eval --split $${SPLIT:-dev}
+SPLIT ?= dev
+METHOD ?= rules
+eval: build ## Score investigations against ground truth (SPLIT=dev|heldout|ci, METHOD=rules)
+	$(BIN)/lantern eval --split $(SPLIT) --method $(METHOD)
+
+eval-ci: build ## Replay eval on the committed 8-incident CI subset
+	$(BIN)/lantern fixtures verify --labels labels/ci.jsonl fixtures/ci
+	$(BIN)/lantern eval --split ci --labels labels/ci.jsonl --out .cache/eval-ci
 
 demo: ## Run the 2-minute demo script
 	./scripts/demo.sh
