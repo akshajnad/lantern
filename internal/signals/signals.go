@@ -76,7 +76,7 @@ func All(ctx context.Context, b obs.Backend) (Facts, error) {
 		}
 		out.Facts = append(out.Facts, fs...)
 	}
-	sort.SliceStable(out.Facts, func(i, j int) bool { return out.Facts[i].At.Before(out.Facts[j].At) })
+	SortFacts(out.Facts)
 	return out, nil
 }
 
@@ -132,3 +132,37 @@ func Alerts(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 }
 
 func fmtPct(x float64) string { return fmt.Sprintf("%.0f%%", 100*x) }
+
+// SortFacts orders facts by time with a total tiebreak, so merged facts are
+// identical however the extractors (parallel graph nodes) interleave.
+func SortFacts(fs []Fact) {
+	sort.SliceStable(fs, func(i, j int) bool {
+		if !fs[i].At.Equal(fs[j].At) {
+			return fs[i].At.Before(fs[j].At)
+		}
+		return tiebreak(fs[i], fs[j])
+	})
+}
+
+// tiebreak is a total order on facts for equal primary keys. Extractors build
+// facts from maps, whose iteration order is random; without it, ties (and
+// which facts survive a top-N cut) would differ from run to run, and so
+// would the LLM prompt (ADR-018 amendment).
+func tiebreak(a, b Fact) bool {
+	if a.Signal != b.Signal {
+		return a.Signal < b.Signal
+	}
+	if a.Service != b.Service {
+		return a.Service < b.Service
+	}
+	if a.Target != b.Target {
+		return a.Target < b.Target
+	}
+	if !a.At.Equal(b.At) {
+		return a.At.Before(b.At)
+	}
+	if a.Detail != b.Detail {
+		return a.Detail < b.Detail
+	}
+	return strings.Join(a.Evidence, ",") < strings.Join(b.Evidence, ",")
+}

@@ -88,7 +88,7 @@ func Prompt(fs signals.Facts, rules Result, services []string, opt AdjudicateOpt
 		maxCands = 6
 	}
 	facts := slices.Clone(fs.Facts)
-	sort.SliceStable(facts, func(i, j int) bool { return facts[i].Strength > facts[j].Strength })
+	sort.SliceStable(facts, func(i, j int) bool { return facts[i].Strength > facts[j].Strength }) // input order is already total (signals.All)
 	if len(facts) > maxFacts {
 		facts = facts[:maxFacts]
 	}

@@ -219,7 +219,7 @@ func (r *run) build() (agent.Agent, error) {
 				fs.Facts = append(fs.Facts, v...)
 			}
 		}
-		sort.SliceStable(fs.Facts, func(i, j int) bool { return fs.Facts[i].At.Before(fs.Facts[j].At) })
+		signals.SortFacts(fs.Facts)
 		if r.cfg.NoTopology {
 			// Ablation: no knowledge of who calls whom.
 			for i := range fs.Facts {

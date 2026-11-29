@@ -30,7 +30,7 @@ func (m DumpMethod) ModelID() string { return m.Client.ModelID }
 
 func (m DumpMethod) Investigate(ctx context.Context, fx *replay.Fixture) (Investigation, error) {
 	start := time.Now()
-	b := replaybackend.New(fx)
+	b := replaybackend.Frozen(fx)
 	maxChars := m.MaxPromptChars
 	if maxChars <= 0 {
 		maxChars = 400_000

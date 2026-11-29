@@ -66,7 +66,12 @@ func Traces(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 			Strength: clamp01(float64(g.n) / 20), Detail: d + ": " + g.msg, Evidence: g.ids,
 			Values: map[string]float64{"count": float64(g.n)}})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Values["count"] > out[j].Values["count"] })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Values["count"] != out[j].Values["count"] {
+			return out[i].Values["count"] > out[j].Values["count"]
+		}
+		return tiebreak(out[i], out[j])
+	})
 	if len(out) > 20 {
 		out = out[:20]
 	}

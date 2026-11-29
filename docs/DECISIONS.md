@@ -218,6 +218,8 @@ Measured detection on payment rate_limit at 30%: first alert after 1m50s (8 user
 
 The replay clock starts at `alert_time + 30s`. That is Alertmanager's `group_wait` (15 s) plus webhook delivery, and it also absorbs the 15 s step at which `ALERTS` firing times are recorded. Starting exactly at `alert_time`, an investigation sometimes couldn't see its own triggering alert, because the series sample landed a few seconds later. Time-to-first-hypothesis is measured from this start: from when Lantern receives the page, not from when the fault began.
 
+
+**Amendment (2026-11-28).** Scored evals freeze the clock at that instant (`replaybackend.Frozen`), instead of letting it advance in wall time during the investigation. With a moving clock, a log line near a window edge was in or out of the evidence depending on how long earlier steps took. Two runs of the same incident then built different prompts, which caused cache misses and different LLM answers: a lite-model run went 93% then 95% with no code change. Frozen, every run sees identical evidence and is reproducible from the response cache. Live and cloud modes keep the real clock.
 ---
 
 ## ADR-019: One filtering path for live and replay

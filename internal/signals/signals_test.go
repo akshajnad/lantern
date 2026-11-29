@@ -2,6 +2,8 @@ package signals
 
 import (
 	"context"
+	"fmt"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -58,4 +60,26 @@ func trunc(s string, n int) string {
 		return s[:n]
 	}
 	return s
+}
+
+func TestSortFactsIsATotalOrder(t *testing.T) {
+	at := time.Date(2026, 11, 28, 20, 26, 40, 0, time.UTC)
+	base := []Fact{
+		{Signal: SigSpanErrors, Service: "frontend", Target: "checkoutservice", At: at, Detail: "a"},
+		{Signal: SigSpanErrors, Service: "checkoutservice", At: at, Detail: "b"},
+		{Signal: SigNewErrorLogs, Service: "frontend", At: at, Detail: "c"},
+		{Signal: SigSpanErrors, Service: "checkoutservice", At: at, Detail: "a"},
+	}
+	want := ""
+	for perm := 0; perm < 24; perm++ {
+		fs := append([]Fact(nil), base...)
+		rand.New(rand.NewPCG(uint64(perm), 0)).Shuffle(len(fs), func(i, j int) { fs[i], fs[j] = fs[j], fs[i] })
+		SortFacts(fs)
+		got := fmt.Sprint(fs)
+		if want == "" {
+			want = got
+		} else if got != want {
+			t.Fatalf("order depends on input order:\n%s\nvs\n%s", got, want)
+		}
+	}
 }

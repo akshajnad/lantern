@@ -48,7 +48,7 @@ func TestGenerateCachesLedgersAndCaps(t *testing.T) {
 		t.Fatalf("usage not accounted: %+v", u)
 	}
 	_, u2, _ := c.Generate(ctx, Request{User: "hello", JSON: true})
-	if !u2.Cached || u2.CostUSD != 0 || f.Calls.Load() != 1 {
+	if !u2.Cached || u2.CostUSD != u.CostUSD || f.Calls.Load() != 1 {
 		t.Fatalf("second identical call should hit the cache: %+v calls=%d", u2, f.Calls.Load())
 	}
 	spent, _ := SpendSoFar(c.Ledger)

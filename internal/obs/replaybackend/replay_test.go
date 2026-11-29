@@ -173,3 +173,12 @@ func TestClockAdvancesButCapsAtWindowEnd(t *testing.T) {
 		t.Fatal("clock override ignored")
 	}
 }
+
+func TestFrozenClockIsReproducible(t *testing.T) {
+	fx := loadAll(t)[0]
+	a, b := Frozen(fx), Frozen(fx)
+	time.Sleep(20 * time.Millisecond)
+	if !a.Now().Equal(b.Now()) || !a.Now().Equal(InvestigationStart(fx)) {
+		t.Fatalf("frozen clocks differ: %s vs %s", a.Now(), b.Now())
+	}
+}

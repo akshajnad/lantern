@@ -19,7 +19,7 @@ func (RulesMethod) Name() string { return "rules" }
 
 func (RulesMethod) Investigate(ctx context.Context, fx *replay.Fixture) (Investigation, error) {
 	start := time.Now()
-	b := replaybackend.New(fx)
+	b := replaybackend.Frozen(fx)
 	fs, err := signals.All(ctx, b)
 	if err != nil {
 		return Investigation{}, err

@@ -32,6 +32,15 @@ type Option func(*Backend)
 // WithClock overrides the investigation clock (tests, deterministic evals).
 func WithClock(f func() time.Time) Option { return func(b *Backend) { b.clock = f } }
 
+// Frozen is the scored-eval view of a fixture: the clock stays at the moment
+// the page arrives, so every run of an incident sees identical evidence
+// regardless of how long earlier steps (or the LLM) took. Runs are then
+// reproducible and cacheable (ADR-018).
+func Frozen(fx *replay.Fixture) *Backend {
+	t := InvestigationStart(fx)
+	return New(fx, WithClock(func() time.Time { return t }))
+}
+
 // PageDelay is how long after an alert fires its page reaches Lantern:
 // Alertmanager's group_wait (15s) plus webhook delivery. It also absorbs the
 // 15s step at which alert firing times were recorded.

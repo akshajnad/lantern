@@ -134,7 +134,12 @@ func Logs(ctx context.Context, b obs.Backend, now time.Time) ([]Fact, error) {
 			Values:   map[string]float64{"recent": float64(st.recent), "baseline_per_min": baseRate},
 		})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Values["recent"] > out[j].Values["recent"] })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Values["recent"] != out[j].Values["recent"] {
+			return out[i].Values["recent"] > out[j].Values["recent"]
+		}
+		return tiebreak(out[i], out[j])
+	})
 	if len(out) > 25 {
 		out = out[:25]
 	}

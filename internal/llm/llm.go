@@ -224,8 +224,11 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 		if b, err := os.ReadFile(filepath.Join(c.CacheDir, k+".json")); err == nil {
 			var cr cached
 			if json.Unmarshal(b, &cr) == nil {
+				// CostUSD stays what the call costs, so reported per-investigation
+				// cost doesn't depend on cache state; Cached marks it as not spent
+				// (SpendSoFar skips cached entries).
 				u := cr.Usage
-				u.Cached, u.CostUSD, u.At = true, 0, time.Now().UTC()
+				u.Cached, u.At = true, time.Now().UTC()
 				c.log(u)
 				return cr.Text, u, nil
 			}
