@@ -17,6 +17,8 @@ jobs:
         run: go test -race -count=1 ./...
       - name: replay eval (CI subset, rules baseline)
         run: make eval-ci
+      - name: README results table matches eval/reports (never hand-edited)
+        run: go run ./cmd/lantern readme --check
       - uses: golangci/golangci-lint-action@v9
         with:
           version: v2.15.0

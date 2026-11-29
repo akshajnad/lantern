@@ -44,7 +44,7 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 	if m.auditDir != "" {
 		auditPath = filepath.Join(m.auditDir, fx.Manifest.IncidentID+".audit.jsonl")
 	}
-	res, seen, err := investigateOver(ctx, replaybackend.New(fx), graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}, auditPath)
+	res, seen, err := investigateOver(ctx, replaybackend.Frozen(fx), graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}, auditPath)
 	return toInvestigation(res, seen), err
 }
 
@@ -85,6 +85,7 @@ func toInvestigation(res graph.Result, seen map[string]bool) eval.Investigation 
 	if res.Adjudication != nil {
 		inv.CitedIDs = res.Adjudication.Cited
 		inv.Fallback = res.Adjudication.Fallback
+		inv.ReplayedLLM = eval.ReplayedLatency(res.Adjudication.Usage)
 		for _, u := range res.Adjudication.Usage {
 			inv.InputTokens += u.InputTokens
 			inv.OutputTokens += u.OutputTokens

@@ -104,7 +104,7 @@ func runEval(args []string) error {
 		}
 		t0 := time.Now()
 		inv, err := m.Investigate(ctx, fx)
-		inv.Total = time.Since(t0)
+		inv.Total = time.Since(t0) + inv.ReplayedLLM
 		r := eval.Score(l, inv)
 		if err != nil {
 			r.Error = err.Error()

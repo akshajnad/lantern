@@ -220,6 +220,10 @@ func (c *Client) key(r Request) string {
 // Generate runs one call (or returns the cached response).
 func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error) {
 	k := c.key(r)
+	if d := os.Getenv("LANTERN_DEBUG_PROMPTS"); d != "" { // debugging prompt reproducibility
+		_ = os.MkdirAll(d, 0o755)
+		_ = os.WriteFile(filepath.Join(d, k+".txt"), []byte(r.System+"\n=====\n"+r.User), 0o644)
+	}
 	if c.CacheDir != "" {
 		if b, err := os.ReadFile(filepath.Join(c.CacheDir, k+".json")); err == nil {
 			var cr cached
@@ -264,6 +268,7 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 		user += "\n\nRespond with a single JSON object."
 	}
 	req := &model.LLMRequest{Model: c.ModelID, Contents: []*genai.Content{genai.NewContentFromText(user, genai.RoleUser)}, Config: cfg}
+
 	start := time.Now()
 	u := Usage{Model: c.ModelID, Role: c.Role, At: start.UTC()}
 	text, err := c.callWithRetry(ctx, req, &u)

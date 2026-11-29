@@ -168,7 +168,8 @@ func Render(split string, labeled int, sums map[string]eval.Summary) string {
 		}
 	}
 	fmt.Fprintf(&b, "\nMeasured on the **%s** split: %d replayed incidents, 8 fault classes. Last run %s.\n", split, labeled, newest.Format("2006-01-02"))
-	fmt.Fprintf(&b, "Each column is the newest complete run in [`eval/reports/`](eval/reports). Targets are goals, not results.\n\n")
+	fmt.Fprintf(&b, "Each column is the newest complete run in [`eval/reports/`](eval/reports). Targets are goals, not results. ")
+	fmt.Fprintf(&b, "LLM answers are cached so reruns are free and reproducible; latency counts each cached call at its originally measured time. Cost is list price for the tokens used.\n\n")
 	fmt.Fprint(&b, "| Metric |")
 	for _, m := range ms {
 		fmt.Fprintf(&b, " %s |", column(sums[m]))

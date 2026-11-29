@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/akshajnad/lantern/internal/chaos/label"
+	"github.com/akshajnad/lantern/internal/llm"
 	"github.com/akshajnad/lantern/internal/rank"
 	"github.com/akshajnad/lantern/internal/replay"
 )
@@ -25,8 +26,12 @@ type Investigation struct {
 	// TimeToFirstHypothesis is wall time from investigation start until the
 	// first ranked hypothesis existed.
 	TimeToFirstHypothesis time.Duration `json:"ttfh_ns"`
-	// Total is wall time for the whole investigation (set by the harness).
-	Total        time.Duration `json:"total_ns"`
+	// Total is wall time for the whole investigation (set by the harness),
+	// with replayed (cached) LLM calls counted at their original latency.
+	Total time.Duration `json:"total_ns"`
+	// ReplayedLLM is the original latency of LLM calls served from the cache;
+	// the harness adds it to Total so cached reruns report real latency.
+	ReplayedLLM  time.Duration `json:"replayed_llm_ns,omitempty"`
 	InputTokens  int           `json:"input_tokens"`
 	OutputTokens int           `json:"output_tokens"`
 	CostUSD      float64       `json:"cost_usd"`
@@ -305,4 +310,15 @@ func abbrev(c string) string {
 		return a
 	}
 	return c
+}
+
+// ReplayedLatency sums the recorded latency of cached calls.
+func ReplayedLatency(us []llm.Usage) time.Duration {
+	var d time.Duration
+	for _, u := range us {
+		if u.Cached {
+			d += time.Duration(u.Latency) * time.Millisecond
+		}
+	}
+	return d
 }
