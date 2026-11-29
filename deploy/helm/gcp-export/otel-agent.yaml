@@ -4,7 +4,7 @@
 #   make cloud-export-on / cloud-export-off
 extraEnvs:
   - name: GOOGLE_APPLICATION_CREDENTIALS
-    value: /var/secrets/gcp/key.json
+    value: /var/secrets/gcp/credentials.json
   - name: GOOGLE_CLOUD_PROJECT
     valueFrom:
       secretKeyRef: {name: gcp-exporter, key: project}
@@ -13,16 +13,26 @@ extraVolumes:
     hostPath:
       path: /var/log/kubernetes
       type: DirectoryOrCreate
-  - name: gcp-key
+  # Keyless (Workload Identity Federation): a Kubernetes token for the
+  # federation audience, exchanged by Google's auth library per credentials.json
+  # (non-secret). __WIF_AUDIENCE__ is filled in by `make cloud-export-on`.
+  - name: gcp-cred
     secret:
       secretName: gcp-exporter
-      items: [{key: key.json, path: key.json}]
+      items: [{key: credentials.json, path: credentials.json}]
+  - name: gcp-token
+    projected:
+      sources:
+        - serviceAccountToken: {path: token, audience: "__WIF_AUDIENCE__", expirationSeconds: 3600}
 extraVolumeMounts:
   - name: audit-logs
     mountPath: /var/log/kubernetes
     readOnly: true
-  - name: gcp-key
+  - name: gcp-cred
     mountPath: /var/secrets/gcp
+    readOnly: true
+  - name: gcp-token
+    mountPath: /var/run/secrets/gcp
     readOnly: true
 config:
   extensions:

@@ -10,3 +10,8 @@ output "alerts_topic" {
 output "runs_table" {
   value = "${var.project_id}.${google_bigquery_dataset.lantern.dataset_id}.${google_bigquery_table.runs.table_id}"
 }
+
+output "wif_provider" {
+  description = "Workload Identity provider the kind collectors exchange tokens with (token audience is //iam.googleapis.com/<this>)."
+  value       = local.wif ? google_iam_workload_identity_pool_provider.kind[0].name : ""
+}

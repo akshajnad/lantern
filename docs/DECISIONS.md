@@ -254,3 +254,16 @@ Details that differ by provider, each covered by a test:
 - **Errors.** An OpenAI 429 `insufficient_quota` fails fast, while rate limits and 5xx are retried.
 
 **Consequence.** Results are labelled with the model that produced them. The earlier dev runs on gemini-3.1-flash-lite stay in `eval/reports/` as their own column and are not mixed with GPT runs. For a Google Cloud audience, the cloud path is still all Google (Cloud Run, Eventarc, Cloud Ops). Only the reasoning model is from another vendor, and it is a config line.
+
+## ADR-022: Keyless export from kind via Workload Identity Federation (2026-11-29)
+
+**Context.** The plan was a service-account key for the kind collectors (docs/CLOUD.md). The project's org policy, `iam.disableServiceAccountKeyCreation`, rejects that, and a long-lived key on a laptop would be the most sensitive file in the repo anyway.
+
+**Decision.** A Workload Identity pool trusts the kind cluster's service-account token issuer, with its public JWKS uploaded inline (the laptop has no public endpoint). Collector pods mount a projected token for the pool's audience. A non-secret `external_account` credential config exchanges it at STS and impersonates `lantern-exporter`, which can only write telemetry. An attribute condition admits exactly the two collector service accounts.
+
+**Live findings in the first demo window (amending ADR-020):**
+- The GMP exporter rejects every write off GCP ("Unrecognized region or location") unless `cloud.region` is set. A cloud-only metrics pipeline now sets it plus `k8s.cluster.name`, so local data is unchanged.
+- Exported metric names are Prometheus-style (`traces_span_metrics_calls_total`), not dotted OTLP names. The Cloud Monitoring alert policies therefore use the local PrometheusRules expressions verbatim.
+- Cloud Monitoring refuses a PromQL policy whose metrics have no data yet. Policies are created after export starts.
+
+**Consequence.** No secret exists for export. Recreating the cluster rotates its signing key, so `make cloud-wif` has to be re-run.

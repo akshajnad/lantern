@@ -37,21 +37,26 @@ variable "alerts_enabled" {
   default     = true
 }
 
-# PromQL over metrics the kind collector exports through the Telemetry API.
-# OTLP keeps original (dotted) names, so they're quoted UTF-8 selectors.
-# Validated against live data in the first demo window (see docs/CLOUD.md).
+# The same expressions as the local PrometheusRules (deploy/alerts/lantern-rules.yaml).
+# The GMP exporter writes Prometheus-style names (traces_span_metrics_calls_total,
+# ..._duration_milliseconds_bucket), so one PromQL works in both places. Checked
+# against live Managed Prometheus data on 2026-11-29.
 variable "error_rate_promql" {
   type    = string
   default = <<-EOT
-    sum by (service_name)(rate({"traces.span.metrics.calls", k8s_namespace_name="boutique", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[3m]))
-    / sum by (service_name)(rate({"traces.span.metrics.calls", k8s_namespace_name="boutique", span_kind="SPAN_KIND_SERVER"}[3m])) > 0.05
+    label_replace(
+      sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER",status_code="STATUS_CODE_ERROR"}[3m]))
+      / sum by (service_name)(rate(traces_span_metrics_calls_total{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[3m]))
+    , "service", "$1", "service_name", "(.*)") > 0.05
   EOT
 }
 
 variable "latency_promql" {
   type    = string
   default = <<-EOT
-    histogram_quantile(0.95, sum by (service_name, le)(rate({"traces.span.metrics.duration", k8s_namespace_name="boutique", span_kind="SPAN_KIND_SERVER"}[2m]))) > 500
+    label_replace(
+      histogram_quantile(0.95, sum by (service_name, le)(rate(traces_span_metrics_duration_milliseconds_bucket{k8s_namespace_name="boutique",span_kind="SPAN_KIND_SERVER"}[2m])))
+    , "service", "$1", "service_name", "(.*)") > 500
   EOT
 }
 
@@ -65,4 +70,16 @@ variable "budget_usd" {
   description = "Monthly budget that emails the billing admins at 50/90/100%."
   type        = number
   default     = 10
+}
+
+variable "kind_jwks_file" {
+  description = "Path to the kind cluster's service-account JWKS (kubectl get --raw /openid/v1/jwks). Enables keyless export via Workload Identity Federation; empty skips it."
+  type        = string
+  default     = ""
+}
+
+variable "kind_issuer" {
+  description = "The kind cluster's service-account token issuer."
+  type        = string
+  default     = "https://kubernetes.default.svc.cluster.local"
 }

@@ -18,12 +18,14 @@ locals {
     "cloudtrace.googleapis.com",
     "eventarc.googleapis.com",
     "iam.googleapis.com",
+    "iamcredentials.googleapis.com",
     "logging.googleapis.com",
     "monitoring.googleapis.com",
     "pubsub.googleapis.com",
     "run.googleapis.com",
     "secretmanager.googleapis.com",
     "serviceusage.googleapis.com",
+    "sts.googleapis.com",
     "telemetry.googleapis.com",
   ]
   run_service = var.image != ""
@@ -306,4 +308,47 @@ resource "google_billing_budget" "lantern" {
   threshold_rules { threshold_percent = 0.9 }
   threshold_rules { threshold_percent = 1.0 }
   depends_on = [google_project_service.apis]
+}
+
+# --- Keyless export from kind (Workload Identity Federation) -------------------
+# The project's org policy forbids service-account keys (and they'd be a long-
+# lived secret on a laptop anyway). The kind collectors instead present their
+# own Kubernetes service-account tokens, which this pool exchanges for short-
+# lived credentials that impersonate lantern-exporter. The cluster isn't
+# reachable from the internet, so its public signing keys are uploaded inline;
+# re-apply after recreating the cluster (`make cloud-wif`).
+
+locals {
+  wif = var.kind_jwks_file != ""
+  exporter_k8s_subjects = [
+    "system:serviceaccount:observability:otel-gateway-opentelemetry-collector",
+    "system:serviceaccount:observability:otel-agent-opentelemetry-collector",
+  ]
+}
+
+resource "google_iam_workload_identity_pool" "kind" {
+  count                     = local.wif ? 1 : 0
+  workload_identity_pool_id = "lantern-kind"
+  display_name              = "lantern kind cluster"
+  depends_on                = [google_project_service.apis]
+}
+
+resource "google_iam_workload_identity_pool_provider" "kind" {
+  count                              = local.wif ? 1 : 0
+  workload_identity_pool_id          = google_iam_workload_identity_pool.kind[0].workload_identity_pool_id
+  workload_identity_pool_provider_id = "kind"
+  display_name                       = "kind service accounts"
+  attribute_mapping                  = { "google.subject" = "assertion.sub" }
+  attribute_condition                = "assertion.sub in ${jsonencode(local.exporter_k8s_subjects)}"
+  oidc {
+    issuer_uri = var.kind_issuer
+    jwks_json  = local.wif ? file(var.kind_jwks_file) : null
+  }
+}
+
+resource "google_service_account_iam_member" "exporter_wif" {
+  for_each           = local.wif ? toset(local.exporter_k8s_subjects) : toset([])
+  service_account_id = google_service_account.exporter.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principal://iam.googleapis.com/${google_iam_workload_identity_pool.kind[0].name}/subject/${each.value}"
 }

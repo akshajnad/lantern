@@ -15,7 +15,8 @@ Estimated 2026-11-28 from cloud.google.com/stackdriver/pricing and the product p
 
 | Resource | Created by | Expected cost |
 |---|---|---|
-| APIs enabled (12) | Terraform | $0 |
+| APIs enabled (16) | Terraform | $0 |
+| Workload Identity pool `lantern-kind` + provider (keyless export from kind) | Terraform (`make cloud-wif`) | $0 |
 | Artifact Registry repo `lantern` (1 image ≈ 30 MB, keep 5) | Terraform | $0 (0.5 GB free) |
 | Service accounts ×3 + IAM bindings | Terraform | $0 |
 | Secret Manager `openai-api-key` | Terraform (value: `make cloud-secret`) | $0 (6 versions / 10k accesses free) |
@@ -35,10 +36,18 @@ Optional: `billing_account` creates a $10 budget that emails the billing admins 
 ## Steps (each needs owner approval)
 
 1. `gcloud auth login && gcloud auth application-default login` (owner, interactive).
-2. `make cloud-plan`: review. `make cloud-apply`: creates everything except Cloud Run and Eventarc.
-3. `make cloud-secret`: adds the OpenAI key to Secret Manager.
-4. Exporter key, created by the owner, never committed:
-   `gcloud iam service-accounts keys create .cache/gcp/exporter.sa-key.json --iam-account lantern-exporter@$GCP_PROJECT.iam.gserviceaccount.com`
-5. `make cloud-image`, then `make cloud-apply IMAGE=<printed ref>`: adds Cloud Run and Eventarc.
-6. Demo window: `make cloud-export-on`, inject a fault (`bin/chaos inject ...`), and watch for the alert, the Cloud Run log and the `lantern.runs` row. Then `make cloud-export-off`.
-7. Teardown: `make cloud-destroy`. Also delete the exporter key: `gcloud iam service-accounts keys list/delete`.
+2. Put `project_id`, `billing_account` and later `image` in `deploy/terraform/terraform.tfvars` (gitignored; see the example), so a bare apply never drops the budget or Cloud Run.
+3. `make cloud-plan`: review. `make cloud-apply`: creates everything except Cloud Run and Eventarc. Run with `alerts_enabled = false` the first time: Cloud Monitoring rejects a PromQL policy whose metrics have no data yet.
+4. `make cloud-secret`: adds the OpenAI key to Secret Manager.
+5. `make cloud-wif`: uploads the kind cluster's service-account signing keys (public JWKS) to the Workload Identity pool. Re-run after recreating the cluster.
+6. `make cloud-image`, then set `image` and `make cloud-apply`: adds Cloud Run and Eventarc.
+7. Demo window: `make cloud-export-on`. Once metrics show up in Managed Prometheus, set `alerts_enabled = true` and apply. Then inject a fault (`bin/chaos inject ...`) and watch for the alert, the Cloud Run log and the `lantern.runs` row. Afterwards, `make cloud-export-off` and `alerts_enabled = false`.
+8. Teardown: `make cloud-destroy`.
+
+## Keyless export (no service-account keys)
+
+New Google Cloud organizations enforce `iam.disableServiceAccountKeyCreation`, and a long-lived key on a laptop would be the most sensitive file in the repo anyway. The kind collectors authenticate with **Workload Identity Federation** instead:
+
+- Each collector pod gets a projected Kubernetes service-account token whose audience is the pool provider.
+- `credentials.json` (an `external_account` config, not a secret) tells Google's auth library to trade that token at STS. It then impersonates `lantern-exporter`, which can only write telemetry.
+- The provider trusts the cluster's issuer, with its signing keys uploaded inline, so the laptop needs no public endpoint. An attribute condition admits exactly the two collector service accounts.

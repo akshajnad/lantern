@@ -7,7 +7,7 @@ GO_PKGS := ./...
 -include .env
 export GEMINI_API_KEY OPENAI_API_KEY GCP_PROJECT
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-export-on cloud-export-off fixtures
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-wif cloud-export-on cloud-export-off fixtures
 
 help: ## Show targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -74,7 +74,9 @@ demo: ## Run the 2-minute demo script
 
 # --- Cloud path (Phase 3, docs/CLOUD.md). Every apply needs owner approval. ---
 TF := terraform -chdir=deploy/terraform
-TF_VARS = -var project_id=$(GCP_PROJECT) $(if $(IMAGE),-var image=$(IMAGE))
+TF_VARS = -var project_id=$(GCP_PROJECT) $(if $(IMAGE),-var image=$(IMAGE)) \
+  $(if $(wildcard $(KIND_JWKS)),-var kind_jwks_file=$(CURDIR)/$(KIND_JWKS))
+KIND_JWKS := .cache/gcp/kind-jwks.json
 
 cloud-plan: ## Show what Terraform would create/change (no changes made)
 	$(TF) init -input=false >/dev/null
@@ -92,16 +94,27 @@ cloud-secret: ## Store OPENAI_API_KEY in Secret Manager (never in Terraform stat
 cloud-destroy: ## Delete every cloud resource Terraform created
 	$(TF) destroy $(TF_VARS)
 
-GCP_KEY ?= .cache/gcp/exporter.sa-key.json
 OTEL_CHART := $(shell . scripts/versions.env && echo $$OTEL_CHART)
 HELM_OTEL = helm --kube-context kind-lantern -n observability upgrade --reuse-values=false
+GCP_CRED := .cache/gcp/credentials.json
+
+cloud-wif: ## Upload the kind cluster's token signing keys to the Workload Identity pool (after make up)
+	@mkdir -p .cache/gcp
+	kubectl --context kind-lantern get --raw /openid/v1/jwks > $(KIND_JWKS)
+	$(TF) apply $(TF_VARS)
 
 cloud-export-on: ## Start exporting the filtered telemetry slice to Cloud Ops (billable while on; see docs/CLOUD.md)
-	@test -f $(GCP_KEY) || { echo "missing $(GCP_KEY): see docs/CLOUD.md (exporter key)"; exit 1; }
+	@provider=$$($(TF) output -raw wif_provider 2>/dev/null); \
+	test -n "$$provider" || { echo "no Workload Identity provider: run make cloud-wif"; exit 1; }; \
+	gcloud iam workload-identity-pools create-cred-config "$$provider" \
+	  --service-account=lantern-exporter@$(GCP_PROJECT).iam.gserviceaccount.com \
+	  --credential-source-file=/var/run/secrets/gcp/token --output-file=$(GCP_CRED) && \
+	for f in otel-gateway otel-agent; do \
+	  sed "s|__WIF_AUDIENCE__|//iam.googleapis.com/$$provider|" deploy/helm/gcp-export/$$f.yaml > .cache/gcp/$$f.yaml; done
 	kubectl --context kind-lantern -n observability create secret generic gcp-exporter \
-	  --from-file=key.json=$(GCP_KEY) --from-literal=project=$(GCP_PROJECT) --dry-run=client -o yaml | kubectl --context kind-lantern apply -f -
-	$(HELM_OTEL) otel-gateway open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-gateway.yaml -f deploy/helm/gcp-export/otel-gateway.yaml
-	$(HELM_OTEL) otel-agent open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-agent.yaml -f deploy/helm/gcp-export/otel-agent.yaml
+	  --from-file=credentials.json=$(GCP_CRED) --from-literal=project=$(GCP_PROJECT) --dry-run=client -o yaml | kubectl --context kind-lantern apply -f -
+	$(HELM_OTEL) otel-gateway open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-gateway.yaml -f .cache/gcp/otel-gateway.yaml
+	$(HELM_OTEL) otel-agent open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-agent.yaml -f .cache/gcp/otel-agent.yaml
 	@echo "exporting to Cloud Ops; run 'make cloud-export-off' when the demo is over"
 
 cloud-export-off: ## Stop exporting to Cloud Ops (local stack unchanged)
