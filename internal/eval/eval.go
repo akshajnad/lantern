@@ -123,6 +123,7 @@ func citationValidity(inv Investigation) *float64 {
 // Summary aggregates a run.
 type Summary struct {
 	Method         string                      `json:"method"`
+	Model          string                      `json:"model,omitempty"` // LLM behind the method, if any
 	Split          label.Split                 `json:"split"`
 	N              int                         `json:"n"`
 	Errors         int                         `json:"errors"`

@@ -237,3 +237,18 @@ The live backend fetches the requested window with the recorder's queries and de
 - **Secrets.** The Gemini key is added to Secret Manager out of band, so it is never in Terraform state. The exporter's service-account key lives only in `.cache/gcp/` (gitignored) and in a cluster Secret that exists only while export is on.
 
 **Unverified until the first demo window:** the exact OTLP log/trace field names in Cloud Logging and Cloud Trace (the mappers accept several spellings), whether the GMP `namespace` rename applies to federated series, and whether the PromQL alert conditions match the exported names. The first export session checks each one against live data before an investigation result is reported.
+
+---
+
+## ADR-021: LLM provider switched to OpenAI
+**Status:** Accepted (owner decision, 2026-11-28)
+
+The default model roles now use OpenAI: `ranker` and `baseline` use `gpt-6.1-terra` ($1.00 / $5.00 per 1M tokens), and `ranker-lite` and `summarizer` use `gpt-6-luna` ($0.10 / $0.50). Both IDs and prices were verified on developers.openai.com on 2026-11-28. The graph is unchanged. ADK Go's `openaimodel` (Responses API) is the same adapter already used for Ollama. Gemini stays configured as `ranker-gemini` and `ranker-gemini-lite`, so provider comparison runs are possible.
+
+Details that differ by provider, each covered by a test:
+- **Temperature.** It is sent only when a model's config sets one, because reasoning models reject it.
+- **Thinking level.** `thinking_level` maps to OpenAI's reasoning effort, set to `low` for latency.
+- **Token accounting.** OpenAI's output count already includes reasoning tokens, so they are not added a second time.
+- **Errors.** An OpenAI 429 `insufficient_quota` fails fast, while rate limits and 5xx are retried.
+
+**Consequence.** Results are labelled with the model that produced them. The earlier dev runs on gemini-3.1-flash-lite stay in `eval/reports/` as their own column and are not mixed with GPT runs. For a Google Cloud audience, the cloud path is still all Google (Cloud Run, Eventarc, Cloud Ops). Only the reasoning model is from another vendor, and it is a config line.

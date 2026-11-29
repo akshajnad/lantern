@@ -16,9 +16,9 @@ variable "image" {
 }
 
 variable "ranker_model" {
-  description = "Gemini model for the ranker role (model IDs are config, ADR-009)."
+  description = "OpenAI model for the ranker role (model IDs are config, ADR-009)."
   type        = string
-  default     = "gemini-3.8-flash"
+  default     = "gpt-6.1-terra"
 }
 
 variable "autonomy" {

@@ -20,12 +20,16 @@ func transient(err error) bool {
 	s := err.Error()
 	// A daily quota (e.g. the free tier's requests-per-day) won't clear by
 	// retrying for a minute; fail fast and say so.
-	if strings.Contains(s, "PerDay") || strings.Contains(s, "per day") {
+	// OpenAI's "insufficient_quota" (no credit) is also a 429 but permanent.
+	if strings.Contains(s, "PerDay") || strings.Contains(s, "per day") || strings.Contains(s, "insufficient_quota") {
 		return false
 	}
-	for _, m := range []string{"Error 429", "Error 500", "Error 502", "Error 503", "Error 504",
-		"UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "high demand", "overloaded",
-		"connection reset", "EOF"} {
+	for _, m := range []string{
+		// genai (Gemini)
+		"Error 429", "Error 500", "Error 502", "Error 503", "Error 504", "UNAVAILABLE", "RESOURCE_EXHAUSTED", "DEADLINE_EXCEEDED", "high demand",
+		// openai-go: `POST "https://api.openai.com/v1/responses": 429 Too Many Requests ...`
+		": 429 ", ": 500 ", ": 502 ", ": 503 ", ": 504 ", "rate_limit_exceeded", "server_error",
+		"overloaded", "connection reset", "EOF"} {
 		if strings.Contains(s, m) {
 			return true
 		}
@@ -91,6 +95,9 @@ func (c *Client) call(ctx context.Context, req *model.LLMRequest, u *Usage) (str
 		if m := resp.UsageMetadata; m != nil {
 			u.InputTokens = int(m.PromptTokenCount)
 			u.OutputTokens = int(m.CandidatesTokenCount + m.ThoughtsTokenCount)
+			if c.ReasoningInOutput {
+				u.OutputTokens = int(m.CandidatesTokenCount)
+			}
 		}
 	}
 	return text.String(), nil

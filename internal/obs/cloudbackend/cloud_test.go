@@ -22,7 +22,7 @@ func deployAudit(ts time.Time, image, addr string) string {
 			map[string]any{"name": "server", "image": image, "env": []any{map[string]any{"name": "CURRENCY_SERVICE_ADDR", "value": addr}}},
 		}}}}}
 	e := map[string]any{"stage": "ResponseComplete", "verb": "update", "stageTimestamp": ts.Format(time.RFC3339Nano),
-		"objectRef": map[string]any{"resource": "deployments", "namespace": "boutique", "name": "frontend", "apiGroup": "apps"},
+		"objectRef":      map[string]any{"resource": "deployments", "namespace": "boutique", "name": "frontend", "apiGroup": "apps"},
 		"responseStatus": map[string]any{"code": 200}, "user": map[string]any{"username": "dev@example.com"}, "userAgent": "kubectl/v1.37.3",
 		"requestObject": obj}
 	b, _ := json.Marshal(e)

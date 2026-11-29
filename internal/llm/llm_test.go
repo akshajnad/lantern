@@ -2,8 +2,12 @@ package llm
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -99,5 +103,71 @@ func TestDailyQuotaIsNotRetried(t *testing.T) {
 	c := &Client{LLM: f, ModelID: "gemini-3.8-flash", Prices: prices(t), RetryBase: time.Millisecond}
 	if _, _, err := c.Generate(context.Background(), Request{User: "x"}); err == nil || f.Calls.Load() != 1 {
 		t.Fatalf("err=%v calls=%d, want fail-fast on a daily quota", err, f.Calls.Load())
+	}
+}
+
+// The OpenAI path end to end against a fake Responses API: the key is sent,
+// JSON mode becomes a response format, no temperature is sent unless the
+// model's Ref sets one, reasoning effort follows ThinkingLevel, and
+// reasoning tokens are billed as output.
+func TestOpenAIBackendRequestShape(t *testing.T) {
+	var got map[string]any
+	var auth, path string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path, auth = r.URL.Path, r.Header.Get("Authorization")
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"resp_1","object":"response","created_at":1,"status":"completed","model":"gpt-6.1-terra",
+			"output":[{"type":"message","id":"m1","role":"assistant","status":"completed","content":[{"type":"output_text","text":"{\"ok\":true}","annotations":[]}]}],
+			"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":0},"output_tokens":300,"output_tokens_details":{"reasoning_tokens":200},"total_tokens":1300}}`)
+	}))
+	defer srv.Close()
+	t.Setenv("OPENAI_API_KEY", "sk-test")
+	m, err := New(context.Background(), Ref{Backend: "openai", Model: "gpt-6.1-terra", BaseURL: srv.URL + "/v1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &Client{LLM: m, ModelID: "gpt-6.1-terra", Prices: prices(t), ThinkingLevel: "LOW", ReasoningInOutput: true}
+	txt, u, err := c.Generate(context.Background(), Request{System: "sys", User: "hi", JSON: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if path != "/v1/responses" || auth != "Bearer sk-test" || txt != `{"ok":true}` {
+		t.Fatalf("path=%s auth=%q txt=%q", path, auth, txt)
+	}
+	if _, ok := got["temperature"]; ok {
+		t.Fatalf("temperature must not be sent to reasoning models: %v", got["temperature"])
+	}
+	if r, _ := got["reasoning"].(map[string]any); r["effort"] != "low" {
+		t.Fatalf("reasoning effort not mapped: %v", got["reasoning"])
+	}
+	if got["text"] == nil {
+		t.Fatalf("JSON mode not mapped to a response format: %v", got)
+	}
+	// 1000 in x $1/M + 300 out (incl. 200 reasoning) x $5/M
+	if u.InputTokens != 1000 || u.OutputTokens != 300 || math.Abs(u.CostUSD-(0.001+0.0015)) > 1e-9 {
+		t.Fatalf("usage/cost wrong: %+v", u)
+	}
+	if _, err := New(context.Background(), Ref{Backend: "openai", Model: "x"}); err != nil {
+		t.Fatal("key from env should suffice")
+	}
+	t.Setenv("OPENAI_API_KEY", "")
+	if _, err := New(context.Background(), Ref{Backend: "openai", Model: "x"}); err == nil {
+		t.Fatal("missing key accepted")
+	}
+}
+
+func TestOpenAIErrorClassification(t *testing.T) {
+	for msg, want := range map[string]bool{
+		`POST "https://api.openai.com/v1/responses": 429 Too Many Requests {"error":{"type":"requests","code":"rate_limit_exceeded"}}`: true,
+		`POST "https://api.openai.com/v1/responses": 503 Service Unavailable`:                                                          true,
+		`POST "https://api.openai.com/v1/responses": 429 Too Many Requests {"error":{"code":"insufficient_quota"}}`:                    false,
+		`POST "https://api.openai.com/v1/responses": 401 Unauthorized {"error":{"code":"expired_secret_key"}}`:                         false,
+		`POST "https://api.openai.com/v1/responses": 400 Bad Request {"error":{"code":"unsupported_parameter"}}`:                       false,
+	} {
+		if got := transient(errors.New(msg)); got != want {
+			t.Errorf("transient(%q) = %v, want %v", msg, got, want)
+		}
 	}
 }

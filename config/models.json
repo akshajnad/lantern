@@ -1,10 +1,12 @@
 {
-  "_comment": "Model IDs are configuration, not code (ADR-009). Verified against aistudio.google.com/docs/models on 2026-11-27.",
+  "_comment": "Model IDs are configuration, not code (ADR-009). OpenAI IDs verified against developers.openai.com/api/docs/models and /pricing on 2026-11-28; Gemini IDs against aistudio.google.com/docs/models on 2026-11-27. Gemini roles are kept for comparison runs.",
   "roles": {
-    "summarizer": {"backend": "gemini", "model": "gemini-3.1-flash-lite"},
-    "ranker":     {"backend": "gemini", "model": "gemini-3.8-flash"},
-    "ranker-lite": {"backend": "gemini", "model": "gemini-3.1-flash-lite"},
-    "baseline":   {"backend": "gemini", "model": "gemini-3.8-flash"},
-    "local":      {"backend": "ollama", "model": "gemma4:e4b", "base_url": "http://localhost:11434/v1"}
+    "ranker":             {"backend": "openai", "model": "gpt-6.1-terra", "thinking_level": "LOW"},
+    "ranker-lite":        {"backend": "openai", "model": "gpt-6-luna",    "thinking_level": "LOW"},
+    "baseline":           {"backend": "openai", "model": "gpt-6.1-terra", "thinking_level": "LOW"},
+    "summarizer":         {"backend": "openai", "model": "gpt-6-luna",    "thinking_level": "LOW"},
+    "ranker-gemini":      {"backend": "gemini", "model": "gemini-3.8-flash",      "temperature": 0},
+    "ranker-gemini-lite": {"backend": "gemini", "model": "gemini-3.1-flash-lite", "temperature": 0},
+    "local":              {"backend": "ollama", "model": "gemma4:e4b", "base_url": "http://localhost:11434/v1", "temperature": 0}
   }
 }

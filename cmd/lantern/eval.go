@@ -20,7 +20,7 @@ func runEval(args []string) error {
 	fs := flag.NewFlagSet("eval", flag.ContinueOnError)
 	split := fs.String("split", "dev", "dev | heldout | ci")
 	methodName := fs.String("method", "rules", "rules (baseline b) | dump (baseline a, single prompt) | lantern (full graph over MCP)")
-	role := fs.String("model", "none", "LLM role for the lantern method's ranker: none | ranker | ranker-lite | local")
+	role := fs.String("model", "none", "LLM role for the lantern method's ranker: none | ranker | ranker-lite | ranker-gemini | ranker-gemini-lite | local")
 	autonomy := fs.Int("autonomy", 1, "autonomy level 0-3 for the lantern method")
 	noTopo := fs.Bool("no-topology", false, "ablation: drop caller->callee knowledge")
 	noCite := fs.Bool("no-citations", false, "ablation: don't require evidence citations")
@@ -120,6 +120,9 @@ func runEval(args []string) error {
 		fmt.Fprintf(os.Stderr, "%-17s %-13s %-22s rank=%d pred=%s\n", l.IncidentID, l.FaultClass, l.TargetService, r.Rank, r.Predicted)
 	}
 	s := eval.Summarize(m.Name(), label.Split(*split), results)
+	if mm, ok := m.(interface{ ModelID() string }); ok {
+		s.Model = mm.ModelID()
+	}
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode summary: %w", err)

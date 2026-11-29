@@ -68,12 +68,21 @@ var displayName = map[string]string{
 	"lantern-ranker":               "Lantern",
 	"dump":                         "(a) single prompt",
 	"rules":                        "(b) rules only",
-	"lantern-ranker-lite":          "Lantern (flash-lite ranker)",
+	"lantern-ranker-lite":          "Lantern (lite ranker)",
 	"lantern-ranker-notopo":        "Lantern, no topology",
 	"lantern-ranker-nocite":        "Lantern, no citations",
 	"lantern-local":                "Lantern (Gemma, local)",
 	"lantern-none":                 "Lantern graph, no LLM",
 	"lantern-ranker-notopo-nocite": "Lantern, no topology/citations",
+}
+
+// column is a method's header, naming the model behind it so runs on
+// different LLMs can't be mistaken for each other.
+func column(s eval.Summary) string {
+	if s.Model != "" {
+		return name(s.Method) + " · " + s.Model
+	}
+	return name(s.Method)
 }
 
 func name(m string) string {
@@ -162,7 +171,7 @@ func Render(split string, labeled int, sums map[string]eval.Summary) string {
 	fmt.Fprintf(&b, "Each column is the newest complete run in [`eval/reports/`](eval/reports). Targets are goals, not results.\n\n")
 	fmt.Fprint(&b, "| Metric |")
 	for _, m := range ms {
-		fmt.Fprintf(&b, " %s |", name(m))
+		fmt.Fprintf(&b, " %s |", column(sums[m]))
 	}
 	fmt.Fprint(&b, " Target |\n|---|")
 	for range ms {

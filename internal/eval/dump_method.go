@@ -25,6 +25,9 @@ type DumpMethod struct {
 
 func (DumpMethod) Name() string { return "dump" }
 
+// ModelID names the LLM behind the baseline.
+func (m DumpMethod) ModelID() string { return m.Client.ModelID }
+
 func (m DumpMethod) Investigate(ctx context.Context, fx *replay.Fixture) (Investigation, error) {
 	start := time.Now()
 	b := replaybackend.New(fx)

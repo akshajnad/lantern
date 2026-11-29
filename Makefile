@@ -3,9 +3,9 @@ SHELL := /bin/bash
 BIN := bin
 GO_PKGS := ./...
 
-# Local secrets (GEMINI_API_KEY, GCP_PROJECT); gitignored.
+# Local secrets (OPENAI_API_KEY, GEMINI_API_KEY, GCP_PROJECT); gitignored.
 -include .env
-export GEMINI_API_KEY GCP_PROJECT
+export GEMINI_API_KEY OPENAI_API_KEY GCP_PROJECT
 
 .PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-export-on cloud-export-off
 
@@ -79,8 +79,8 @@ cloud-apply: ## Create/update the cloud resources (ask the owner first; IMAGE=..
 cloud-image: ## Build and push the Cloud Run image; prints IMAGE
 	./scripts/cloud-image.sh
 
-cloud-secret: ## Store GEMINI_API_KEY in Secret Manager (never in Terraform state)
-	@printf %s "$$GEMINI_API_KEY" | gcloud secrets versions add gemini-api-key --project $(GCP_PROJECT) --data-file=- >/dev/null && echo "secret version added"
+cloud-secret: ## Store OPENAI_API_KEY in Secret Manager (never in Terraform state)
+	@printf %s "$$OPENAI_API_KEY" | gcloud secrets versions add openai-api-key --project $(GCP_PROJECT) --data-file=- >/dev/null && echo "secret version added"
 
 cloud-destroy: ## Delete every cloud resource Terraform created
 	$(TF) destroy $(TF_VARS)

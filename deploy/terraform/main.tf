@@ -98,16 +98,16 @@ resource "google_project_iam_member" "trigger_receiver" {
 
 # The value is added out of band (`make cloud-secret`), so it never lands in
 # Terraform state.
-resource "google_secret_manager_secret" "gemini" {
-  secret_id = "gemini-api-key"
+resource "google_secret_manager_secret" "llm" {
+  secret_id = "openai-api-key"
   replication {
     auto {}
   }
   depends_on = [google_project_service.apis]
 }
 
-resource "google_secret_manager_secret_iam_member" "run_gemini" {
-  secret_id = google_secret_manager_secret.gemini.id
+resource "google_secret_manager_secret_iam_member" "run_llm" {
+  secret_id = google_secret_manager_secret.llm.id
   role      = "roles/secretmanager.secretAccessor"
   member    = google_service_account.run.member
 }
@@ -242,17 +242,17 @@ resource "google_cloud_run_v2_service" "lantern" {
         value = "5"
       }
       env {
-        name = "GEMINI_API_KEY"
+        name = "OPENAI_API_KEY"
         value_source {
           secret_key_ref {
-            secret  = google_secret_manager_secret.gemini.secret_id
+            secret  = google_secret_manager_secret.llm.secret_id
             version = "latest"
           }
         }
       }
     }
   }
-  depends_on = [google_secret_manager_secret_iam_member.run_gemini, google_project_service.apis]
+  depends_on = [google_secret_manager_secret_iam_member.run_llm, google_project_service.apis]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "trigger_invokes" {

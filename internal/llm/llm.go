@@ -27,9 +27,14 @@ import (
 
 // Ref names a model for a role.
 type Ref struct {
-	Backend string `json:"backend"` // gemini | ollama | fake
+	Backend string `json:"backend"` // gemini | openai | ollama | fake
 	Model   string `json:"model"`
 	BaseURL string `json:"base_url,omitempty"`
+	// Temperature is sent only when set: OpenAI reasoning models reject it.
+	Temperature *float32 `json:"temperature,omitempty"`
+	// ThinkingLevel (LOW | MEDIUM | HIGH) maps to Gemini thinking level or
+	// OpenAI reasoning effort; empty leaves the model's default.
+	ThinkingLevel string `json:"thinking_level,omitempty"`
 }
 
 // Config maps roles to models.
@@ -91,7 +96,7 @@ func (p Prices) Cost(modelID string, at time.Time, in, out int) (float64, error)
 }
 
 // New builds an ADK model for a ref. Gemini reads GEMINI_API_KEY (or
-// GOOGLE_API_KEY).
+// GOOGLE_API_KEY); OpenAI reads OPENAI_API_KEY.
 func New(ctx context.Context, r Ref) (model.LLM, error) {
 	switch r.Backend {
 	case "gemini":
@@ -103,6 +108,12 @@ func New(ctx context.Context, r Ref) (model.LLM, error) {
 			return nil, errors.New("GEMINI_API_KEY is not set")
 		}
 		return gemini.NewModel(ctx, r.Model, &genai.ClientConfig{APIKey: key, Backend: genai.BackendGeminiAPI})
+	case "openai":
+		key := os.Getenv("OPENAI_API_KEY")
+		if key == "" {
+			return nil, errors.New("OPENAI_API_KEY is not set")
+		}
+		return openaimodel.NewModel(ctx, r.Model, &openaimodel.ClientConfig{APIKey: key, BaseURL: r.BaseURL})
 	case "ollama":
 		base := r.BaseURL
 		if base == "" {
@@ -135,6 +146,12 @@ type Client struct {
 	Ledger   string // JSONL spend ledger ("" disables)
 	// MaxSpendUSD is the hard cap across the whole ledger (0 = no cap).
 	MaxSpendUSD float64
+	// Temperature and ThinkingLevel come from the model's Ref (see Ref).
+	Temperature   *float32
+	ThinkingLevel string
+	// ReasoningInOutput is set for OpenAI-API backends, whose output token
+	// count already includes reasoning tokens (Gemini reports them apart).
+	ReasoningInOutput bool
 	// Retries is how many times a transient error (429/500/503, overload,
 	// deadline) is retried with jittered exponential backoff (default 6).
 	Retries int
@@ -181,9 +198,9 @@ func MaxSpendFromEnv() float64 {
 type Request struct {
 	System      string
 	User        string
-	JSON        bool    // ask for application/json
-	MaxOutput   int32   // output token cap (budget)
-	Temperature float32 // default 0
+	JSON        bool     // ask for application/json
+	MaxOutput   int32    // output token cap (budget)
+	Temperature *float32 // overrides the client's (nil = the client's setting)
 }
 
 type cached struct {
@@ -219,7 +236,13 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 			return "", Usage{}, fmt.Errorf("%w: spent $%.4f of $%.2f", ErrBudget, spent, c.MaxSpendUSD)
 		}
 	}
-	cfg := &genai.GenerateContentConfig{Temperature: genai.Ptr(r.Temperature)}
+	cfg := &genai.GenerateContentConfig{Temperature: c.Temperature}
+	if r.Temperature != nil {
+		cfg.Temperature = r.Temperature
+	}
+	if c.ThinkingLevel != "" {
+		cfg.ThinkingConfig = &genai.ThinkingConfig{ThinkingLevel: genai.ThinkingLevel(c.ThinkingLevel)}
+	}
 	if r.System != "" {
 		cfg.SystemInstruction = genai.NewContentFromText(r.System, genai.RoleUser)
 	}

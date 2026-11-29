@@ -31,6 +31,14 @@ type graphMethod struct {
 
 func (m graphMethod) Name() string { return m.name }
 
+// ModelID names the LLM behind the method ("" for rules only).
+func (m graphMethod) ModelID() string {
+	if m.ranker == nil {
+		return ""
+	}
+	return m.ranker.ModelID
+}
+
 func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.Investigation, error) {
 	var auditPath string
 	if m.auditDir != "" {
@@ -118,5 +126,7 @@ func newRanker(ctx context.Context, role string) (*llm.Client, error) {
 		return nil, err
 	}
 	return &llm.Client{LLM: m, ModelID: ref.Model, Role: role, Prices: prices,
-		CacheDir: "eval/cache/llm", Ledger: "eval/ledger.jsonl", MaxSpendUSD: llm.MaxSpendFromEnv()}, nil
+		CacheDir: "eval/cache/llm", Ledger: "eval/ledger.jsonl", MaxSpendUSD: llm.MaxSpendFromEnv(),
+		Temperature: ref.Temperature, ThinkingLevel: ref.ThinkingLevel,
+		ReasoningInOutput: ref.Backend == "openai" || ref.Backend == "ollama"}, nil
 }
