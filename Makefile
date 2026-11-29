@@ -7,7 +7,7 @@ GO_PKGS := ./...
 -include .env
 export GEMINI_API_KEY OPENAI_API_KEY GCP_PROJECT
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-export-on cloud-export-off
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-export-on cloud-export-off fixtures
 
 help: ## Show targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -43,6 +43,13 @@ N ?= 60
 record: build ## Record a campaign of N incidents into fixtures/v1 (resumable)
 	mkdir -p .cache/logs
 	caffeinate -dims $(BIN)/chaos campaign --count $(N) 2>&1 | tee -a .cache/logs/campaign.log
+
+fixtures: ## Download the recorded fixtures (GitHub release fixtures-v1) and check them against fixtures/v1.sha256
+	mkdir -p .cache/release
+	gh release download fixtures-v1 --repo akshajnad/lantern --dir .cache/release --clobber
+	cd .cache/release && shasum -a 256 -c fixtures-v1.tar.sha256
+	tar -xf .cache/release/fixtures-v1.tar -C fixtures
+	cd fixtures && shasum -a 256 -c --quiet v1.sha256 && echo "fixtures/v1 OK"
 
 verify: build ## Verify every fixture against its label (Phase 1 acceptance)
 	$(BIN)/lantern fixtures verify fixtures/v1
