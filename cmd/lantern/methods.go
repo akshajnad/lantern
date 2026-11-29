@@ -128,5 +128,6 @@ func newRanker(ctx context.Context, role string) (*llm.Client, error) {
 	return &llm.Client{LLM: m, ModelID: ref.Model, Role: role, Prices: prices,
 		CacheDir: "eval/cache/llm", Ledger: "eval/ledger.jsonl", MaxSpendUSD: llm.MaxSpendFromEnv(),
 		Temperature: ref.Temperature, ThinkingLevel: ref.ThinkingLevel,
-		ReasoningInOutput: ref.Backend == "openai" || ref.Backend == "ollama"}, nil
+		ReasoningInOutput: ref.Backend == "openai" || ref.Backend == "ollama",
+		JSONWordInInput:   ref.Backend == "openai"}, nil
 }

@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -152,6 +153,9 @@ type Client struct {
 	// ReasoningInOutput is set for OpenAI-API backends, whose output token
 	// count already includes reasoning tokens (Gemini reports them apart).
 	ReasoningInOutput bool
+	// JSONWordInInput is set for OpenAI: its JSON mode rejects requests whose
+	// input messages (not instructions) never mention "json".
+	JSONWordInInput bool
 	// Retries is how many times a transient error (429/500/503, overload,
 	// deadline) is retried with jittered exponential backoff (default 6).
 	Retries int
@@ -252,7 +256,11 @@ func (c *Client) Generate(ctx context.Context, r Request) (string, Usage, error)
 	if r.MaxOutput > 0 {
 		cfg.MaxOutputTokens = r.MaxOutput
 	}
-	req := &model.LLMRequest{Model: c.ModelID, Contents: []*genai.Content{genai.NewContentFromText(r.User, genai.RoleUser)}, Config: cfg}
+	user := r.User
+	if r.JSON && c.JSONWordInInput && !strings.Contains(strings.ToLower(user), "json") {
+		user += "\n\nRespond with a single JSON object."
+	}
+	req := &model.LLMRequest{Model: c.ModelID, Contents: []*genai.Content{genai.NewContentFromText(user, genai.RoleUser)}, Config: cfg}
 	start := time.Now()
 	u := Usage{Model: c.ModelID, Role: c.Role, At: start.UTC()}
 	text, err := c.callWithRetry(ctx, req, &u)

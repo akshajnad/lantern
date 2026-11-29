@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -128,7 +129,7 @@ func TestOpenAIBackendRequestShape(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &Client{LLM: m, ModelID: "gpt-6.1-terra", Prices: prices(t), ThinkingLevel: "LOW", ReasoningInOutput: true}
+	c := &Client{LLM: m, ModelID: "gpt-6.1-terra", Prices: prices(t), ThinkingLevel: "LOW", ReasoningInOutput: true, JSONWordInInput: true}
 	txt, u, err := c.Generate(context.Background(), Request{System: "sys", User: "hi", JSON: true})
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +145,9 @@ func TestOpenAIBackendRequestShape(t *testing.T) {
 	}
 	if got["text"] == nil {
 		t.Fatalf("JSON mode not mapped to a response format: %v", got)
+	}
+	if in, _ := json.Marshal(got["input"]); !strings.Contains(strings.ToLower(string(in)), "json") {
+		t.Fatalf("OpenAI JSON mode needs \"json\" in the input messages: %s", in)
 	}
 	// 1000 in x $1/M + 300 out (incl. 200 reasoning) x $5/M
 	if u.InputTokens != 1000 || u.OutputTokens != 300 || math.Abs(u.CostUSD-(0.001+0.0015)) > 1e-9 {
