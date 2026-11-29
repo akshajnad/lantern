@@ -246,6 +246,11 @@ func (r *Recorder) logs(ctx context.Context, w Window) ([]LogRecord, error) {
 
 var levelRe = regexp.MustCompile(`(?i)"(?:severity|level)"\s*:\s*"([a-z]+)"|\blevel=([a-z]+)|\b(ERROR|WARN(?:ING)?|INFO|DEBUG)\b`)
 
+// SeverityOf derives a log line's level the way the recorder does when the
+// backend didn't detect one (Cloud Logging entries exported over OTLP from
+// raw container output carry no severity).
+func SeverityOf(line string) string { return severity(nil, line) }
+
 func severity(l map[string]string, line string) string {
 	if s := l["detected_level"]; s != "" && s != "unknown" {
 		return strings.ToLower(s)

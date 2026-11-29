@@ -48,17 +48,18 @@ func (f *fakeGoogle) handler(t *testing.T) http.Handler {
 				PageToken string `json:"pageToken"`
 			}
 			_ = json.Unmarshal(b, &req)
-			if strings.Contains(req.Filter, `labels."service.name"="k8s-audit"`) && !strings.Contains(req.Filter, "-labels") {
+			if strings.Contains(req.Filter, `labels."log.file.name"="audit.log"`) {
 				_ = json.NewEncoder(w).Encode(map[string]any{"entries": []any{
-					map[string]any{"timestamp": t0.Add(-10 * time.Minute), "textPayload": deployAudit(t0.Add(-10*time.Minute), "lantern/frontend:v0.10.8", "currencyservice:7001")},
+					map[string]any{"timestamp": t0.Add(-10 * time.Minute), "resource": map[string]any{"type": "generic_node"}, "labels": map[string]string{"log.file.name": "audit.log"}, "textPayload": deployAudit(t0.Add(-10*time.Minute), "lantern/frontend:v0.10.8", "currencyservice:7001")},
 					map[string]any{"timestamp": t0.Add(-3 * time.Hour), "textPayload": deployAudit(t0.Add(-3*time.Hour), "lantern/frontend:v0.10.7", "currencyservice:7000")},
 				}})
 				return
 			}
 			if req.PageToken == "" {
 				_ = json.NewEncoder(w).Encode(map[string]any{"nextPageToken": "p2", "entries": []any{
-					map[string]any{"timestamp": t0.Add(-1 * time.Minute), "severity": "ERROR", "textPayload": "failed to get currency: connection refused",
-						"labels": map[string]string{"service.name": "frontend"}, "resource": map[string]any{"type": "k8s_container", "labels": map[string]string{"namespace_name": "boutique", "pod_name": "frontend-abc", "container_name": "server"}}},
+					// Live Telemetry API shape: generic_task, no severity, level only in the raw line.
+					map[string]any{"timestamp": t0.Add(-1 * time.Minute), "textPayload": `{"severity":"error","message":"failed to get currency: connection refused"}`,
+						"labels": map[string]string{"log.iostream": "stdout"}, "resource": map[string]any{"type": "generic_task", "labels": map[string]string{"namespace": "boutique", "job": "frontend", "task_id": "boutique.frontend-abc.server"}}},
 				}})
 				return
 			}
@@ -75,11 +76,17 @@ func (f *fakeGoogle) handler(t *testing.T) http.Handler {
 			if strings.Contains(q, "traces_service_graph_request_total") {
 				res = []any{map[string]any{"metric": map[string]string{"client": "frontend", "server": "currencyservice"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "3"}}}}
 			}
+			if strings.Contains(q, "kube_deployment_spec_replicas") {
+				res = []any{
+					map[string]any{"metric": map[string]string{"deployment": "frontend"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "1"}}},
+					map[string]any{"metric": map[string]string{"deployment": "currencyservice"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "1"}}},
+				}
+			}
 			if strings.Contains(q, "kube_pod_container_status_last_terminated_reason") {
 				res = []any{}
 			}
 			if strings.Contains(q, "kube_pod_container_status_restarts_total") {
-				res = []any{map[string]any{"metric": map[string]string{"exported_namespace": "boutique", "pod": "cartservice-6f9b8c7d5d-x2x9q"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "2"}}}}
+				res = []any{map[string]any{"metric": map[string]string{"metric_namespace": "boutique", "pod": "cartservice-6f9b8c7d5d-x2x9q"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "2"}}}}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"status": "success", "data": map[string]any{"resultType": "matrix", "result": res}})
 		case strings.HasSuffix(r.URL.Path, "/traces"):
@@ -132,7 +139,7 @@ func TestLogsMapEntriesAndPage(t *testing.T) {
 	for _, l := range r.Lines {
 		got[l.Service] = l
 	}
-	if l := got["frontend"]; l.Severity != "error" || !strings.Contains(l.Body, "connection refused") || !strings.HasPrefix(l.ID, "ev:log:") {
+	if l := got["frontend"]; l.Severity != "error" || !strings.Contains(l.Body, "connection refused") || !strings.HasPrefix(l.ID, "ev:log:") || l.Pod != "frontend-abc" {
 		t.Fatalf("frontend line mapped wrong: %+v", l)
 	}
 	if l := got["cartservice"]; l.Body != "request complete" || l.Severity != "info" {
@@ -162,11 +169,11 @@ func TestMetricsRewriteNamespaceForGMP(t *testing.T) {
 		t.Fatal(err)
 	}
 	q := f.queries[len(f.queries)-1]
-	if !strings.Contains(q, `exported_namespace="boutique"`) || strings.Contains(q, `{namespace="boutique"`) {
+	if !strings.Contains(q, `metric_namespace="boutique"`) || strings.Contains(q, `{namespace="boutique"`) {
 		t.Fatalf("query not rewritten for GMP: %s", q)
 	}
 	if len(r.Series) != 1 || r.Series[0].Labels["namespace"] != "boutique" {
-		t.Fatalf("exported_namespace not mapped back: %+v", r.Series)
+		t.Fatalf("metric_namespace not mapped back: %+v", r.Series)
 	}
 	m, err := b.Metrics(context.Background(), obs.MetricQuery{Metric: "server_error_ratio"})
 	if err != nil {
@@ -224,6 +231,13 @@ func TestTracesTopologyAndAlerts(t *testing.T) {
 	if !found {
 		t.Fatalf("want frontend->currencyservice seen in traces and servicegraph, got %+v", topo.Edges)
 	}
+	var names []string
+	for _, n := range topo.Nodes {
+		names = append(names, n.Name)
+	}
+	if strings.Join(names, ",") != "currencyservice,frontend" {
+		t.Fatalf("want nodes from kube-state-metrics deployments, got %v", names)
+	}
 	al, err := b.Alerts(ctx, obs.AlertQuery{})
 	if err != nil {
 		t.Fatal(err)
@@ -250,5 +264,48 @@ func TestReadOnlyRequests(t *testing.T) {
 	}
 	if len(f.requests) < 6 {
 		t.Fatalf("too few requests recorded: %v", f.requests)
+	}
+}
+
+func TestSpanStatusFromLiveAttributes(t *testing.T) {
+	cases := []struct {
+		labels map[string]string
+		kind   string
+		want   string
+	}{
+		{map[string]string{"rpc.response.status_code": "UNAVAILABLE"}, "client", "error"}, // Go SDK, live 2026-11-29
+		{map[string]string{"rpc.response.status_code": "OK"}, "client", "ok"},
+		{map[string]string{"rpc.grpc.status_code": "14"}, "server", "error"}, // Node: UNAVAILABLE
+		{map[string]string{"rpc.grpc.status_code": "5"}, "server", "ok"},     // NOT_FOUND is not a server error
+		{map[string]string{"rpc.grpc.status_code": "5"}, "client", "error"},
+		{map[string]string{"rpc.grpc.status_code": "0"}, "server", "ok"},
+		{map[string]string{"http.response.status_code": "503"}, "server", "error"},
+		{map[string]string{"http.response.status_code": "404"}, "server", "ok"},
+		{map[string]string{}, "server", ""},
+	}
+	for _, c := range cases {
+		if got, _ := spanStatus(c.labels, c.kind); got != c.want {
+			t.Errorf("%v (%s): got %q want %q", c.labels, c.kind, got, c.want)
+		}
+	}
+}
+
+func TestRetriesRateLimitedReads(t *testing.T) {
+	var calls int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = io.WriteString(w, `{"traces":[]}`)
+	}))
+	defer srv.Close()
+	b, err := New(context.Background(), Config{Project: "p", TraceURL: srv.URL, LoggingURL: srv.URL, MonitoringURL: srv.URL, HTTP: srv.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.traces(context.Background(), t0.Add(-time.Minute), t0, "", 10); err != nil || calls != 2 {
+		t.Fatalf("want one retry after 429, got calls=%d err=%v", calls, err)
 	}
 }

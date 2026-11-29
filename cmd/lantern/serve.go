@@ -41,7 +41,17 @@ func runServe(args []string) error {
 		return fmt.Errorf("GOOGLE_CLOUD_PROJECT is required")
 	}
 	ctx := context.Background()
-	backend, err := cloudbackend.New(ctx, cloudbackend.Config{Project: project})
+	cfg := cloudbackend.Config{Project: project}
+	// LANTERN_CLOUD_NOW re-investigates a past page against live data with the
+	// clock frozen at that moment (debugging and demos; unset in Cloud Run).
+	if s := os.Getenv("LANTERN_CLOUD_NOW"); s != "" {
+		at, err := time.Parse(time.RFC3339, s)
+		if err != nil {
+			return fmt.Errorf("LANTERN_CLOUD_NOW: %w", err)
+		}
+		cfg.Now = func() time.Time { return at }
+	}
+	backend, err := cloudbackend.New(ctx, cfg)
 	if err != nil {
 		return err
 	}
@@ -175,20 +185,28 @@ func newGrouper(window time.Duration) *grouper {
 	return &grouper{window: window, seen: map[string]string{}}
 }
 
-// admit returns the run ID and whether this alert starts a new investigation.
-func (g *grouper) admit(incidentID string, now time.Time) (string, bool) {
+type admission int
+
+const (
+	admitNew       admission = iota // start an investigation
+	admitGrouped                    // a different alert joining an open investigation: one row, a page saved
+	admitDuplicate                  // the same incident delivered again (Pub/Sub is at-least-once): no row
+)
+
+// admit returns the run ID an alert belongs to and what to do with it.
+func (g *grouper) admit(incidentID string, now time.Time) (string, admission) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	if run, ok := g.seen[incidentID]; ok {
-		return run, false
+		return run, admitDuplicate
 	}
 	if g.lastID != "" && now.Sub(g.last) < g.window {
 		g.seen[incidentID] = g.lastID
-		return g.lastID, false
+		return g.lastID, admitGrouped
 	}
 	run := fmt.Sprintf("run_%s_%s", now.UTC().Format("20060102T150405"), incidentID[:min(8, len(incidentID))])
 	g.seen[incidentID], g.last, g.lastID = run, now, run
-	return run, true
+	return run, admitNew
 }
 
 // runRow is one BigQuery lantern.runs row (deploy/terraform/runs_schema.json).
@@ -249,9 +267,17 @@ func (h *alertHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	row := runRow{Trigger: "cloud-monitoring", AlertID: a.Incident.IncidentID, AlertName: a.Incident.PolicyName,
 		AlertService: a.service(), StartedAt: now, Version: buildVersion(), Model: h.model, Autonomy: h.autonomy}
-	run, fresh := h.group.admit(a.Incident.IncidentID, now)
+	run, adm := h.group.admit(a.Incident.IncidentID, now)
 	row.RunID = run
-	if !fresh {
+	switch adm {
+	case admitDuplicate:
+		// A redelivery (the first delivery outlived the ack deadline while
+		// investigating). Writing a row would reuse the investigation's
+		// insertId, and BigQuery's dedupe could keep this one instead.
+		slog.Info("duplicate delivery", "run_id", run, "alert", a.Incident.IncidentID)
+		w.WriteHeader(http.StatusOK)
+		return
+	case admitGrouped:
 		row.MitigationStatus = "grouped"
 		h.write(r.Context(), row)
 		w.WriteHeader(http.StatusOK)

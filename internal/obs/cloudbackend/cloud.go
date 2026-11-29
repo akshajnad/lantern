@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/oauth2/google"
@@ -48,7 +49,14 @@ type Config struct {
 }
 
 // Backend is an obs.Backend over Google Cloud Observability.
-type Backend struct{ c Config }
+type Backend struct {
+	c Config
+
+	// Cloud Trace's read quota is small and one investigation asks for the
+	// same window several times (traces, topology), so windows are cached.
+	mu    sync.Mutex
+	spans map[[2]int64][]replay.Span
+}
 
 // Read-only scopes: the token can't write anything even if the service
 // account's roles were widened by mistake.
@@ -112,34 +120,52 @@ func (b *Backend) view(fx *replay.Fixture, start, end time.Time) *replaybackend.
 // --- HTTP ----------------------------------------------------------------------
 
 func (b *Backend) do(ctx context.Context, method, u string, body any, out any) error {
-	var rd io.Reader
+	var payload []byte
 	if body != nil {
 		j, err := json.Marshal(body)
 		if err != nil {
 			return err
 		}
-		rd = bytes.NewReader(j)
+		payload = j
 	}
-	req, err := http.NewRequestWithContext(ctx, method, u, rd)
-	if err != nil {
-		return err
+	// 429 and 5xx are retried: Cloud Trace in particular rate-limits reads.
+	backoff := time.Second
+	for attempt := 0; ; attempt++ {
+		var rd io.Reader
+		if payload != nil {
+			rd = bytes.NewReader(payload)
+		}
+		req, err := http.NewRequestWithContext(ctx, method, u, rd)
+		if err != nil {
+			return err
+		}
+		if payload != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := b.c.HTTP.Do(req)
+		if err != nil {
+			return err
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+		resp.Body.Close()
+		if err != nil {
+			return err
+		}
+		retryable := resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode/100 == 5
+		if retryable && attempt < 4 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(backoff):
+			}
+			backoff *= 2
+			continue
+		}
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("%s %s: HTTP %d: %s", method, redact(u), resp.StatusCode, truncate(string(data), 300))
+		}
+		return json.Unmarshal(data, out)
 	}
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := b.c.HTTP.Do(req)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	if err != nil {
-		return err
-	}
-	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s %s: HTTP %d: %s", method, redact(u), resp.StatusCode, truncate(string(data), 300))
-	}
-	return json.Unmarshal(data, out)
 }
 
 func redact(u string) string {
@@ -161,8 +187,12 @@ func truncate(s string, n int) string {
 // Log filters. OTLP-ingested entries carry the collector's resource
 // attributes; k8s ones map onto the k8s_container resource.
 const (
-	appLogFilter   = `resource.labels.namespace_name="boutique" AND -labels."service.name"=("k8s-audit" OR "k8s-events")`
-	auditLogFilter = `labels."service.name"="k8s-audit"`
+	// Shapes verified against live Telemetry API entries (2026-11-29): app
+	// logs land as resource.type=generic_task with job=<service> and
+	// namespace; the audit log's parsed JSON becomes entry labels, with the
+	// receiver's log.file.name and the raw line as textPayload.
+	appLogFilter   = `resource.type="generic_task" AND resource.labels.namespace="boutique"`
+	auditLogFilter = `labels."log.file.name"="audit.log"`
 )
 
 type logEntry struct {
@@ -175,6 +205,35 @@ type logEntry struct {
 		Type   string            `json:"type"`
 		Labels map[string]string `json:"labels"`
 	} `json:"resource"`
+}
+
+// pod returns the pod name; generic_task entries carry it in task_id as
+// <namespace>.<pod>.<container>.
+func (e logEntry) pod() string {
+	if p := e.Resource.Labels["pod_name"]; p != "" {
+		return p
+	}
+	if parts := strings.Split(e.Resource.Labels["task_id"], "."); len(parts) == 3 {
+		return parts[1]
+	}
+	return ""
+}
+
+func (e logEntry) container() string {
+	if c := e.Resource.Labels["container_name"]; c != "" {
+		return c
+	}
+	if parts := strings.Split(e.Resource.Labels["task_id"], "."); len(parts) == 3 {
+		return parts[2]
+	}
+	return ""
+}
+
+func (e logEntry) severity() string {
+	if s := severityMap[e.Severity]; s != "" {
+		return s
+	}
+	return replay.SeverityOf(e.body())
 }
 
 func (e logEntry) body() string {
@@ -194,6 +253,9 @@ func (e logEntry) body() string {
 }
 
 func (e logEntry) service() string {
+	if s := e.Resource.Labels["job"]; s != "" {
+		return s
+	}
 	for _, k := range []string{"service.name", "service_name", "k8s.deployment.name"} {
 		if s := e.Labels[k]; s != "" {
 			return s
@@ -232,8 +294,8 @@ func (b *Backend) Logs(ctx context.Context, q obs.LogQuery) (obs.LogResult, erro
 	start, end := q.Resolve(b.Now(), 30*time.Minute)
 	var ls []replay.LogRecord
 	err := b.entries(ctx, appLogFilter, start, end, func(e logEntry) {
-		ls = append(ls, replay.LogRecord{TS: e.Timestamp.UTC(), Service: e.service(), Pod: e.Resource.Labels["pod_name"],
-			Container: e.Resource.Labels["container_name"], Severity: severityMap[e.Severity], Body: e.body()})
+		ls = append(ls, replay.LogRecord{TS: e.Timestamp.UTC(), Service: e.service(), Pod: e.pod(),
+			Container: e.container(), Severity: e.severity(), Body: e.body()})
 	})
 	if err != nil {
 		return obs.LogResult{}, err
@@ -259,11 +321,12 @@ func (b *Backend) Changes(ctx context.Context, q obs.ChangeQuery) (obs.ChangeRes
 // --- Managed Service for Prometheus ---------------------------------------------
 
 // RewriteForGMP adapts catalog queries to Managed Prometheus labeling: GMP
-// reserves `namespace` for the scrape target's namespace and renames a
-// metric's own `namespace` label to `exported_namespace`.
+// reserves `namespace` for the monitored resource, and the OTel GMP exporter
+// renames a metric's own `namespace` label to `metric_namespace` (verified on
+// live data 2026-11-29; GMP's managed collection uses `exported_namespace`).
 func RewriteForGMP(q string) string {
-	return strings.NewReplacer(`{namespace="boutique"`, `{exported_namespace="boutique"`,
-		`by (namespace, pod)`, `by (exported_namespace, pod)`).Replace(q)
+	return strings.NewReplacer(`{namespace="boutique"`, `{metric_namespace="boutique"`,
+		`by (namespace, pod)`, `by (metric_namespace, pod)`).Replace(q)
 }
 
 type promSeries struct {
@@ -303,9 +366,9 @@ func (b *Backend) series(ctx context.Context, names []string, start, end time.Ti
 		}
 		for _, s := range res {
 			delete(s.Metric, "__name__")
-			if ns, ok := s.Metric["exported_namespace"]; ok {
+			if ns, ok := s.Metric["metric_namespace"]; ok {
 				s.Metric["namespace"] = ns
-				delete(s.Metric, "exported_namespace")
+				delete(s.Metric, "metric_namespace")
 			}
 			ser := replay.Series{Metric: name, Labels: s.Metric}
 			for _, v := range s.Values {
@@ -370,7 +433,12 @@ func spanService(l map[string]string) string {
 	return ""
 }
 
-func spanStatus(l map[string]string) (string, string) {
+// spanStatus reads a span's outcome. Cloud Trace's v1 read API doesn't expose
+// the OTel status, so it follows the semantic conventions from attributes:
+// Go SDKs write rpc.response.status_code (OK, UNAVAILABLE, ...), Node and
+// Java write rpc.grpc.status_code (0, 14, ...); HTTP errors are 5xx (server)
+// or 4xx (client). Verified against live spans 2026-11-29.
+func spanStatus(l map[string]string, kind string) (string, string) {
 	msg := l["/error/message"]
 	if msg == "" {
 		msg = l["otel.status_description"]
@@ -381,7 +449,37 @@ func spanStatus(l map[string]string) (string, string) {
 	case l["otel.status_code"] == "OK":
 		return "ok", ""
 	}
+	if code := grpcCode(l); code != "" {
+		if code != "OK" && (kind == "client" || serverGRPCError[code]) {
+			return "error", code
+		}
+		return "ok", ""
+	}
+	if c, err := strconv.Atoi(l["http.response.status_code"]); err == nil {
+		if c >= 500 || (kind == "client" && c >= 400) {
+			return "error", "HTTP " + l["http.response.status_code"]
+		}
+		return "ok", ""
+	}
 	return "", ""
+}
+
+var grpcCodeNames = []string{"OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS",
+	"PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL",
+	"UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED"}
+
+// serverGRPCError: the codes semconv marks as errors on server spans.
+var serverGRPCError = map[string]bool{"UNKNOWN": true, "DEADLINE_EXCEEDED": true, "UNIMPLEMENTED": true, "INTERNAL": true,
+	"UNAVAILABLE": true, "DATA_LOSS": true}
+
+func grpcCode(l map[string]string) string {
+	if c := l["rpc.response.status_code"]; c != "" {
+		return strings.ToUpper(c)
+	}
+	if n, err := strconv.Atoi(l["rpc.grpc.status_code"]); err == nil && n >= 0 && n < len(grpcCodeNames) {
+		return grpcCodeNames[n]
+	}
+	return ""
 }
 
 func (b *Backend) traces(ctx context.Context, start, end time.Time, filter string, limit int) ([]replay.Span, error) {
@@ -405,9 +503,10 @@ func (b *Backend) traces(ctx context.Context, start, end time.Time, filter strin
 		}
 		for _, t := range resp.Traces {
 			for _, s := range t.Spans {
-				st, msg := spanStatus(s.Labels)
+				kind := spanKind(s.Kind, s.Labels)
+				st, msg := spanStatus(s.Labels, kind)
 				out = append(out, replay.Span{TraceID: t.TraceID, SpanID: s.SpanID, ParentID: s.ParentSpanID, Service: spanService(s.Labels),
-					Name: s.Name, Kind: spanKind(s.Kind, s.Labels), Start: s.StartTime.UTC(), End: s.EndTime.UTC(), Status: st, Message: msg})
+					Name: s.Name, Kind: kind, Start: s.StartTime.UTC(), End: s.EndTime.UTC(), Status: st, Message: msg})
 			}
 		}
 		n += len(resp.Traces)
@@ -419,26 +518,30 @@ func (b *Backend) traces(ctx context.Context, start, end time.Time, filter strin
 	return out, nil
 }
 
-// window spans: every error trace plus a sample of the rest, like the recorder.
+// windowSpans fetches the window's traces once per backend. The export
+// gateway already tail-samples (every error trace, every slow one, 10% of the
+// rest), so an unfiltered read is error-heavy during an incident. A filtered
+// error read isn't possible: v1 filters can't express "status != OK", and the
+// OTel status isn't a label.
 func (b *Backend) windowSpans(ctx context.Context, start, end time.Time) ([]replay.Span, error) {
-	errs, err := b.traces(ctx, start, end, "label:/error/message", 300)
+	k := [2]int64{start.Unix(), end.Unix()}
+	b.mu.Lock()
+	if sp, ok := b.spans[k]; ok {
+		b.mu.Unlock()
+		return sp, nil
+	}
+	b.mu.Unlock()
+	sp, err := b.traces(ctx, start, end, "", 500)
 	if err != nil {
 		return nil, err
 	}
-	sample, err := b.traces(ctx, start, end, "", 200)
-	if err != nil {
-		return nil, err
+	b.mu.Lock()
+	if b.spans == nil || len(b.spans) > 16 {
+		b.spans = map[[2]int64][]replay.Span{}
 	}
-	seen := map[string]bool{}
-	var out []replay.Span
-	for _, s := range append(errs, sample...) {
-		k := s.TraceID + "/" + s.SpanID
-		if !seen[k] {
-			seen[k] = true
-			out = append(out, s)
-		}
-	}
-	return out, nil
+	b.spans[k] = sp
+	b.mu.Unlock()
+	return sp, nil
 }
 
 func (b *Backend) Traces(ctx context.Context, q obs.TraceQuery) (obs.TraceResult, error) {
@@ -460,9 +563,37 @@ func (b *Backend) Topology(ctx context.Context, q obs.TopologyQuery) (obs.Topolo
 	if err != nil {
 		return obs.Topology{}, err
 	}
-	// No Kubernetes API from the cloud: edges come from traces and the
-	// service graph only (each edge still says where it was observed).
-	return b.view(&replay.Fixture{Spans: sp, Metrics: ms}, start, end).Topology(ctx, q)
+	snap, err := b.snapshot(ctx, start, end)
+	if err != nil {
+		return obs.Topology{}, err
+	}
+	// No Kubernetes API from the cloud: nodes come from kube-state-metrics'
+	// deployment list, edges from traces and the service graph (each edge
+	// still says where it was observed).
+	return b.view(&replay.Fixture{Snapshot: snap, Spans: sp, Metrics: ms}, start, end).Topology(ctx, q)
+}
+
+// snapshot stands in for the Kubernetes snapshot the recorder takes: the
+// deployments kube-state-metrics reports (federated into Managed Prometheus).
+// Without it the topology has no services and every hypothesis is rejected
+// as naming an unknown service (found in the first live window).
+func (b *Backend) snapshot(ctx context.Context, start, end time.Time) (replay.Snapshot, error) {
+	ss, err := b.series(ctx, []string{"deployment_desired"}, start, end)
+	if err != nil {
+		return replay.Snapshot{}, err
+	}
+	snap := replay.Snapshot{TakenAt: end}
+	seen := map[string]bool{}
+	for _, s := range ss {
+		name := s.Labels["deployment"]
+		if name == "" || seen[name] || len(s.Points) == 0 {
+			continue
+		}
+		seen[name] = true
+		snap.Deployments = append(snap.Deployments, replay.DeploymentInfo{Name: name, Replicas: int32(s.Points[len(s.Points)-1].V)})
+	}
+	sort.Slice(snap.Deployments, func(i, j int) bool { return snap.Deployments[i].Name < snap.Deployments[j].Name })
+	return snap, nil
 }
 
 // --- Cloud Monitoring alerts --------------------------------------------------------

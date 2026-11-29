@@ -76,8 +76,16 @@ func TestAlertHandlerInvestigatesOnceAndGroups(t *testing.T) {
 	if calls != 1 {
 		t.Fatalf("want exactly one investigation for three pages, got %d", calls)
 	}
-	if len(sink.rows) != 3 {
-		t.Fatalf("want 3 rows (1 investigated, 2 grouped), got %+v", sink.rows)
+	if len(sink.rows) != 2 {
+		t.Fatalf("want 2 rows (1 investigated, 1 grouped; the redelivery writes none), got %+v", sink.rows)
+	}
+	ids := map[string]bool{}
+	for _, r := range sink.rows {
+		k := r.RunID + "/" + r.AlertID // the BigQuery insertId
+		if ids[k] {
+			t.Fatalf("two rows share insertId %s; BigQuery would drop one", k)
+		}
+		ids[k] = true
 	}
 	first := sink.rows[0]
 	if first.TopService != "currencyservice" || first.TopClass != "bad_rollout" || first.MitigationStatus != "suggested" || first.TTFHMs != 900 {
