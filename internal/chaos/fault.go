@@ -116,6 +116,23 @@ func PlanVariant(c label.FaultClass, seed int64) (Variant, error) {
 	return Variant{Class: c, Target: t, Seed: seed, Params: f.Plan(t, rng)}, nil
 }
 
+// PlanVariantFor plans a variant for a chosen target. Params depend on the
+// target (bad_rollout breaks one of that service's own *_ADDR variables), so
+// overriding Target after PlanVariant would inject the wrong thing.
+func PlanVariantFor(c label.FaultClass, seed int64, target string) (Variant, error) {
+	f, err := Get(c)
+	if err != nil {
+		return Variant{}, err
+	}
+	if !slices.Contains(f.Targets(), target) {
+		ts := slices.Clone(f.Targets())
+		sort.Strings(ts)
+		return Variant{}, fmt.Errorf("%s can't target %q; one of %v", c, target, ts)
+	}
+	rng := rand.New(rand.NewPCG(uint64(seed), 0x6c616e7465726e))
+	return Variant{Class: c, Target: target, Seed: seed, Params: f.Plan(target, rng)}, nil
+}
+
 func pick[T any](rng *rand.Rand, xs []T) T { return xs[rng.IntN(len(xs))] }
 
 func param[T any](p map[string]any, key string) (T, error) {

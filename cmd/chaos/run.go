@@ -77,11 +77,11 @@ func runInject(ctx context.Context, args []string) error {
 		return err
 	}
 	v, err := chaos.PlanVariant(class, *seed)
+	if *target != "" {
+		v, err = chaos.PlanVariantFor(class, *seed, *target)
+	}
 	if err != nil {
 		return err
-	}
-	if *target != "" {
-		v.Target = *target
 	}
 	e, err := env(ctx)
 	if err != nil {

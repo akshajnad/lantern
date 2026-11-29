@@ -3,6 +3,7 @@ package chaos
 import (
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -106,5 +107,29 @@ func TestDecoysNeverTargetTLSEdge(t *testing.T) {
 		if d == "frontend-edge" || d == "redis-cart" {
 			t.Fatalf("decoy %q is not a Deployment we roll", d)
 		}
+	}
+}
+
+func TestPlanVariantForPlansParamsForThatTarget(t *testing.T) {
+	for _, c := range []label.FaultClass{label.BadRollout, label.ConfigDrift} {
+		f, err := Get(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, target := range f.Targets() {
+			for seed := int64(0); seed < 20; seed++ {
+				v, err := PlanVariantFor(c, seed, target)
+				if err != nil {
+					t.Fatal(err)
+				}
+				env, _ := v.Params["env"].(string)
+				if v.Target != target || !slices.Contains(depEnv[target], env) {
+					t.Fatalf("%s/%s seed %d: env %q is not one of %s's variables %v", c, target, seed, env, target, depEnv[target])
+				}
+			}
+		}
+	}
+	if _, err := PlanVariantFor(label.BadRollout, 1, "not-a-service"); err == nil {
+		t.Fatal("unknown target accepted")
 	}
 }
