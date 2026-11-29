@@ -111,3 +111,13 @@ func TestPromptOnlyExposesKnownIDsAndIsDeterministic(t *testing.T) {
 		t.Fatal("prompt missing clock")
 	}
 }
+
+func TestNoCitationAblationChangesThePrompt(t *testing.T) {
+	with, without := systemPrompt(true), systemPrompt(false)
+	if !strings.Contains(with, citationRule) {
+		t.Fatal("citation rule missing from the normal prompt")
+	}
+	if strings.Contains(without, "MUST cite") || strings.Contains(without, `"evidence"`) {
+		t.Fatalf("ablation prompt still asks for citations:\n%s", without)
+	}
+}

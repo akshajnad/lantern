@@ -64,6 +64,19 @@ Rules:
 - Return 1 to 5 hypotheses, most likely first, with confidence in [0,1] (sum <= 1).
 Respond with JSON only: {"hypotheses":[{"service":"...","class":"...","confidence":0.0,"evidence":["ev:..."],"why":"one sentence"}],"ruled_out":[{"service":"...","reason":"..."}]}`
 
+const citationRule = "- Every hypothesis MUST cite evidence IDs copied exactly from FACTS (ev:...). Never invent IDs.\n"
+
+// systemPrompt is the adjudicator's instructions. The "no citation
+// requirement" ablation removes the citation rule from the prompt as well as
+// from validation, so it measures what the requirement itself buys.
+func systemPrompt(requireCitations bool) string {
+	if requireCitations {
+		return adjudicatorSystem
+	}
+	return strings.Replace(strings.Replace(adjudicatorSystem, citationRule, "", 1),
+		`"evidence":["ev:..."],`, "", 1)
+}
+
 // Prompt renders the adjudicator input. It is deterministic for identical
 // inputs, so the response cache makes reruns free.
 func Prompt(fs signals.Facts, rules Result, services []string, opt AdjudicateOptions) (string, map[string]bool) {
@@ -175,7 +188,7 @@ func adjudicate(ctx context.Context, c *llm.Client, prompt string, known map[str
 	user := prompt
 	for attempt := 1; attempt <= 2; attempt++ {
 		out.Attempts = attempt
-		text, u, err := c.Generate(ctx, llm.Request{System: adjudicatorSystem, User: user, JSON: true, MaxOutput: 1500})
+		text, u, err := c.Generate(ctx, llm.Request{System: systemPrompt(requireCitations), User: user, JSON: true, MaxOutput: 1500})
 		out.Usage = append(out.Usage, u)
 		if err != nil {
 			out.Fallback = "llm error: " + err.Error()
@@ -187,7 +200,10 @@ func adjudicate(ctx context.Context, c *llm.Client, prompt string, known map[str
 		}
 		if err != nil {
 			out.Fallback = "invalid answer: " + err.Error()
-			user = prompt + "\n\nYour previous answer was rejected: " + err.Error() + "\nAnswer again with valid JSON, citing only IDs from the input."
+			user = prompt + "\n\nYour previous answer was rejected: " + err.Error() + "\nAnswer again with valid JSON."
+			if requireCitations {
+				user += " Cite only IDs from the input."
+			}
 			continue
 		}
 		out.Fallback = ""
