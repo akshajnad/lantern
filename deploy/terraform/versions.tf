@@ -11,4 +11,7 @@ terraform {
 provider "google" {
   project = var.project_id
   region  = var.region
+  # Send the project as the quota project; billingbudgets rejects user ADC without one.
+  user_project_override = true
+  billing_project       = var.project_id
 }

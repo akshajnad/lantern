@@ -13,6 +13,8 @@ locals {
   apis = [
     "artifactregistry.googleapis.com",
     "bigquery.googleapis.com",
+    "billingbudgets.googleapis.com",
+    "cloudresourcemanager.googleapis.com",
     "cloudtrace.googleapis.com",
     "eventarc.googleapis.com",
     "iam.googleapis.com",
@@ -149,6 +151,8 @@ resource "google_pubsub_topic_iam_member" "monitoring_publishes" {
   topic  = google_pubsub_topic.alerts.id
   role   = "roles/pubsub.publisher"
   member = "serviceAccount:service-${data.google_project.this.number}@gcp-sa-monitoring-notification.iam.gserviceaccount.com"
+  # The notification service agent is created along with the first notification channel.
+  depends_on = [google_monitoring_notification_channel.pubsub]
 }
 
 resource "google_monitoring_notification_channel" "pubsub" {
@@ -301,4 +305,5 @@ resource "google_billing_budget" "lantern" {
   threshold_rules { threshold_percent = 0.5 }
   threshold_rules { threshold_percent = 0.9 }
   threshold_rules { threshold_percent = 1.0 }
+  depends_on = [google_project_service.apis]
 }
