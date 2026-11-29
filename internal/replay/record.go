@@ -335,25 +335,36 @@ func (r *Recorder) Changes(ctx context.Context, from, to time.Time, pre Snapshot
 	if !baselineFrom.IsZero() && baselineFrom.Before(from) {
 		scanFrom = baselineFrom
 	}
-	w := Window{Start: from, End: to}
+	var lines []string
+	err := r.lokiRange(ctx, `{service_name="k8s-audit"}`, scanFrom, to, 50000, func(_ time.Time, _ map[string]string, line string) {
+		lines = append(lines, line)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ChangesFromAudit(lines, from, pre), nil
+}
+
+// ChangesFromAudit turns raw kube-apiserver audit events (JSON lines, any
+// order) into change records at or after from. Earlier events only establish
+// each object's previous version for diffing. Shared by the Loki (local) and
+// Cloud Logging (cloud) paths so both describe changes identically.
+func ChangesFromAudit(lines []string, from time.Time, pre Snapshot) []Change {
 	var evs []auditEvent
-	err := r.lokiRange(ctx, `{service_name="k8s-audit"}`, scanFrom, w.End, 50000, func(_ time.Time, _ map[string]string, line string) {
+	for _, line := range lines {
 		var e auditEvent
 		if json.Unmarshal([]byte(line), &e) != nil || e.Stage != "ResponseComplete" || e.ResponseStatus.Code >= 300 {
-			return
+			continue
 		}
 		o := e.ObjectRef
 		// The load generator is test tooling, not part of the system under test.
 		if isInfra(o.Name, nil) || o.Namespace == kube.ChaosNamespace || strings.HasPrefix(o.Name, "loadgen") {
-			return
+			continue
 		}
 		if o.Namespace == "kube-system" && !(o.Resource == "configmaps" && o.Name == "coredns") {
-			return
+			continue
 		}
 		evs = append(evs, e)
-	})
-	if err != nil {
-		return nil, err
 	}
 	sort.Slice(evs, func(i, j int) bool { return evs[i].StageTimestamp.Before(evs[j].StageTimestamp) })
 
@@ -423,7 +434,7 @@ func (r *Recorder) Changes(ctx context.Context, from, to time.Time, pre Snapshot
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	return out
 }
 
 func diffDeployment(a, b DeploymentInfo) []string {
