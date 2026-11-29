@@ -331,6 +331,11 @@ func (b *Backend) Metrics(ctx context.Context, q obs.MetricQuery) (obs.MetricRes
 	if err != nil {
 		return obs.MetricResult{}, err
 	}
+	if len(ss) == 0 {
+		// A catalog metric with no series in the window is "no data", not an
+		// error (no OOM kills during a CPU fault, or export just turned on).
+		return obs.MetricResult{Series: []obs.Series{}}, nil
+	}
 	return b.view(&replay.Fixture{Metrics: ss}, start, end).Metrics(ctx, q)
 }
 

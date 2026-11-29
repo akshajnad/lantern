@@ -75,6 +75,9 @@ func (f *fakeGoogle) handler(t *testing.T) http.Handler {
 			if strings.Contains(q, "traces_service_graph_request_total") {
 				res = []any{map[string]any{"metric": map[string]string{"client": "frontend", "server": "currencyservice"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "3"}}}}
 			}
+			if strings.Contains(q, "kube_pod_container_status_last_terminated_reason") {
+				res = []any{}
+			}
 			if strings.Contains(q, "kube_pod_container_status_restarts_total") {
 				res = []any{map[string]any{"metric": map[string]string{"exported_namespace": "boutique", "pod": "cartservice-6f9b8c7d5d-x2x9q"}, "values": [][2]any{{float64(t0.Add(-time.Minute).Unix()), "2"}}}}
 			}
@@ -174,6 +177,20 @@ func TestMetricsRewriteNamespaceForGMP(t *testing.T) {
 	}
 	if _, err := b.Metrics(context.Background(), obs.MetricQuery{Metric: "rm -rf"}); err == nil {
 		t.Fatal("only catalog metrics may be queried")
+	}
+}
+
+func TestMetricWithNoSeriesIsNoDataNotAnError(t *testing.T) {
+	b, _ := newTestBackend(t)
+	res, err := b.Metrics(context.Background(), obs.MetricQuery{Metric: "last_terminated"})
+	if err != nil {
+		t.Fatalf("no series should mean no data, got %v", err)
+	}
+	if len(res.Series) != 0 {
+		t.Fatalf("want no series, got %d", len(res.Series))
+	}
+	if _, err := b.Metrics(context.Background(), obs.MetricQuery{Metric: "not_in_catalog"}); err == nil {
+		t.Fatal("unknown metric accepted")
 	}
 }
 
