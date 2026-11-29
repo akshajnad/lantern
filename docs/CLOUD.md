@@ -41,7 +41,7 @@ Optional: `billing_account` creates a $10 budget that emails the billing admins 
 4. `make cloud-secret`: adds the OpenAI key to Secret Manager.
 5. `make cloud-wif`: uploads the kind cluster's service-account signing keys (public JWKS) to the Workload Identity pool. Re-run after recreating the cluster.
 6. `make cloud-image`, then set `image` and `make cloud-apply`: adds Cloud Run and Eventarc.
-7. Demo window: `make cloud-export-on`. Once metrics show up in Managed Prometheus, set `alerts_enabled = true` and apply. Then inject a fault (`bin/chaos inject ...`) and watch for the alert, the Cloud Run log and the `lantern.runs` row. Afterwards, `make cloud-export-off` and `alerts_enabled = false`.
+7. Demo window: `make cloud-export-on`. Once metrics show up in Managed Prometheus, set `alerts_enabled = true` and apply. Then inject a fault (`bin/chaos inject ...`) and watch for the alert, the Cloud Run log and the `lantern.runs` row. Afterwards, `make cloud-export-off`. The alert policies can stay: with no data they never fire, and they are free until 2027-09-01.
 8. Teardown: `make cloud-destroy`.
 
 ## Keyless export (no service-account keys)
@@ -51,3 +51,16 @@ New Google Cloud organizations enforce `iam.disableServiceAccountKeyCreation`, a
 - Each collector pod gets a projected Kubernetes service-account token whose audience is the pool provider.
 - `credentials.json` (an `external_account` config, not a secret) tells Google's auth library to trade that token at STS. It then impersonates `lantern-exporter`, which can only write telemetry.
 - The provider trusts the cluster's issuer, with its signing keys uploaded inline, so the laptop needs no public endpoint. An attribute condition admits exactly the two collector service accounts.
+
+## Live demo record (2026-11-29)
+
+These are the first live windows, kept here as they happened, failure included. Labels went to a scratch directory, not the dataset.
+
+| Fault (ground truth) | Cloud alert | What Lantern returned | Notes |
+|---|---|---|---|
+| bad_rollout recommendationservice (22:49:45 UTC) | `ServiceLatencyP95High` frontend, p95 10 s | **No hypothesis** (Cloud Run build `d67dffb`) | The Cloud read adapter saw only 3 facts and no topology nodes, so every answer was rejected as an unknown service. Fixed (ADR-022). Replayed against the same live data with `LANTERN_CLOUD_NOW`: recommendationservice / bad_rollout at 0.72, citing the audit-log rollout. |
+| bad_rollout checkoutservice (23:26:16 UTC) | `ServiceLatencyP95High` checkoutservice | **checkoutservice / bad_rollout, 0.55; suggested rollback of deployment/checkoutservice** (Cloud Run build `4c5a2be`) | Matches the label and its expected mitigation. First hypothesis at 33.5 s, final ranking at 38.5 s, $0.0031. Pub/Sub redelivered the alert, which was logged as a duplicate and wrote no row. |
+
+A third attempt (`--target currencyservice`) never injected anything. It exposed a `chaos inject --target` bug, which is now fixed, and the injector reverted safely.
+
+**Known gap:** time to the first hypothesis in the cloud is 30–60 s, against about 4 s in replay. Almost all of it is sequential Cloud Logging and Trace reads. That is the next thing to fix on this path.

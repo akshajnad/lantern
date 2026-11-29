@@ -265,5 +265,14 @@ Details that differ by provider, each covered by a test:
 - The GMP exporter rejects every write off GCP ("Unrecognized region or location") unless `cloud.region` is set. A cloud-only metrics pipeline now sets it plus `k8s.cluster.name`, so local data is unchanged.
 - Exported metric names are Prometheus-style (`traces_span_metrics_calls_total`), not dotted OTLP names. The Cloud Monitoring alert policies therefore use the local PrometheusRules expressions verbatim.
 - Cloud Monitoring refuses a PromQL policy whose metrics have no data yet. Policies are created after export starts.
+- **The Cloud read adapter was mostly blind on real data.** Its unit tests had been written against guessed response shapes. The first live page produced no hypothesis: no topology nodes, so every answer was rejected as an unknown service. Fixed against live entries, and the unit fakes now use those shapes:
+  - Logs arrive as `generic_task`, with the service in `job` and the pod in `task_id`, and no severity. The level is derived from the line, as the recorder does.
+  - Audit lines are matched by `labels."log.file.name"`.
+  - The GMP exporter renames `namespace` to `metric_namespace`.
+  - Cloud Trace v1 has no OTel status, so span errors come from `rpc.response.status_code` / `rpc.grpc.status_code` / HTTP codes per semconv.
+  - Topology nodes come from kube-state-metrics deployments.
+  - Trace reads are cached per window and retried on 429.
+- Pub/Sub redelivered the first page while it was still being investigated (the request ran longer than the ack deadline). Redeliveries now write no row. Before this fix, the redelivery's row reused the investigation's insertId and replaced it.
+- `TestLive` in `internal/obs/cloudbackend` runs every read against a real project (`LANTERN_LIVE_PROJECT`), so drift in these shapes shows up as a test failure, not a silent empty answer.
 
 **Consequence.** No secret exists for export. Recreating the cluster rotates its signing key, so `make cloud-wif` has to be re-run.

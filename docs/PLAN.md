@@ -197,11 +197,17 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
   - The LLM provider switched to OpenAI at the owner's request (ADR-021). The Gemini free tier allowed 20 requests a day on 3.8-flash.
   - First dev table, n=40: rules 98% top-1, Lantern on gpt-6.1-terra 95%, single prompt 82%. The LLM adds no top-1 accuracy over the rules on this testbed. Both of its errors were overriding a correct rules answer in favour of a decoy rollout. This is reported as-is (see the README) and not tuned on.
   - Phase 3 code (Terraform, the cloud backend, `lantern serve`, export overlays) is written and tested. No cloud resources have been created yet.
+- **2026-11-29 (Sun), Phase 3 deployed:**
+  - Resources were applied with the owner's approval: 47, plus a $10 budget alert.
+  - The org policy forbids service-account keys, so export from kind uses Workload Identity Federation instead (ADR-022).
+  - The first live page found the Cloud read adapter blind on real data (shapes had been guessed). All reads were fixed against live entries, and there is now a `TestLive` smoke test.
+  - A live bad_rollout on checkoutservice then ran end to end in the cloud: alert → Cloud Run → correct top-1 and rollback suggestion → one BigQuery row (docs/CLOUD.md).
+  - Export is now off.
 
 ## Inputs needed from the owner
 - ~~LLM key~~: OpenAI key received 2026-11-28.
 - ~~GitHub repo~~: github.com/akshajnad/lantern, public.
-- Phase 3: GCP project `project-96c81e23-a10e-404b-90e` received. Still needed: `gcloud auth login` plus `gcloud auth application-default login`, and approval of the resource list in docs/CLOUD.md.
+- ~~Phase 3~~: GCP project, auth and approval received 2026-11-29. Deployed.
 
 ## Verification
 - **Phase 1:** `make up && make chaos-smoke && lantern fixtures verify fixtures/v1`.
