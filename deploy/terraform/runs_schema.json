@@ -20,6 +20,5 @@
   {"name": "output_tokens", "type": "INT64"},
   {"name": "cost_usd", "type": "FLOAT64"},
   {"name": "fallback", "type": "STRING", "description": "why the LLM ranking was replaced by rules, if it was"},
-  {"name": "tool_calls", "type": "INT64", "description": "obs-mcp calls (audit records)"},
   {"name": "version", "type": "STRING", "description": "lantern build"}
 ]

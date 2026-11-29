@@ -12,6 +12,7 @@ import (
 	"github.com/akshajnad/lantern/internal/graph"
 	"github.com/akshajnad/lantern/internal/llm"
 	"github.com/akshajnad/lantern/internal/mcpserver"
+	"github.com/akshajnad/lantern/internal/obs"
 	"github.com/akshajnad/lantern/internal/obs/mcpclient"
 	"github.com/akshajnad/lantern/internal/obs/replaybackend"
 	"github.com/akshajnad/lantern/internal/replay"
@@ -31,29 +32,48 @@ type graphMethod struct {
 func (m graphMethod) Name() string { return m.name }
 
 func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.Investigation, error) {
-	var audit *mcpserver.Auditor
+	var auditPath string
 	if m.auditDir != "" {
-		_ = os.MkdirAll(m.auditDir, 0o755)
-		f, err := os.Create(filepath.Join(m.auditDir, fx.Manifest.IncidentID+".audit.jsonl"))
+		auditPath = filepath.Join(m.auditDir, fx.Manifest.IncidentID+".audit.jsonl")
+	}
+	res, seen, err := investigateOver(ctx, replaybackend.New(fx), graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}, auditPath)
+	return toInvestigation(res, seen), err
+}
+
+// investigateOver runs the graph against any backend through an in-process
+// obs-mcp, so every tool call goes through the same policy, size caps and
+// audit as a networked deployment. cfg.Backend is filled in here.
+func investigateOver(ctx context.Context, b obs.Backend, cfg graph.Config, auditPath string) (graph.Result, map[string]bool, error) {
+	var audit *mcpserver.Auditor
+	if auditPath != "" {
+		_ = os.MkdirAll(filepath.Dir(auditPath), 0o755)
+		f, err := os.Create(auditPath)
 		if err != nil {
-			return eval.Investigation{}, err
+			return graph.Result{}, nil, err
 		}
 		defer f.Close()
 		audit = mcpserver.NewAuditor(f)
 	}
-	srv := mcpserver.New(replaybackend.New(fx), mcpserver.Options{Audit: audit, AgentMaxResultBytes: map[string]int{"lantern": 7 << 20}})
+	// Signal nodes read whole windows; 7 MiB keeps a result (plus the SDK's
+	// text copy) under the transport's 16 MiB frame.
+	srv := mcpserver.New(b, mcpserver.Options{Audit: audit, AgentMaxResultBytes: map[string]int{"lantern": 7 << 20}})
 	st, ct := mcp.NewInMemoryTransports()
 	if _, err := srv.Connect(ctx, st, nil); err != nil {
-		return eval.Investigation{}, err
+		return graph.Result{}, nil, err
 	}
 	cs, err := mcp.NewClient(&mcp.Implementation{Name: "lantern"}, nil).Connect(ctx, ct, nil)
 	if err != nil {
-		return eval.Investigation{}, err
+		return graph.Result{}, nil, err
 	}
 	defer cs.Close()
-	b := mcpclient.New(cs)
-	res, err := graph.Investigate(ctx, graph.Config{Backend: b, Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite})
-	inv := eval.Investigation{Hypotheses: res.Rank.Hypotheses, RuledOut: res.Rank.RuledOut, TimeToFirstHypothesis: res.FirstHypAt, KnownIDs: b.SeenIDs()}
+	mb := mcpclient.New(cs)
+	cfg.Backend = mb
+	res, err := graph.Investigate(ctx, cfg)
+	return res, mb.SeenIDs(), err
+}
+
+func toInvestigation(res graph.Result, seen map[string]bool) eval.Investigation {
+	inv := eval.Investigation{Hypotheses: res.Rank.Hypotheses, RuledOut: res.Rank.RuledOut, TimeToFirstHypothesis: res.FirstHypAt, KnownIDs: seen}
 	if res.Adjudication != nil {
 		inv.CitedIDs = res.Adjudication.Cited
 		inv.Fallback = res.Adjudication.Fallback
@@ -69,7 +89,7 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 			inv.Executed = append(inv.Executed, *inv.Mitigation)
 		}
 	}
-	return inv, err
+	return inv
 }
 
 // newRanker builds the LLM client for a role from config/models.json
@@ -85,6 +105,9 @@ func newRanker(ctx context.Context, role string) (*llm.Client, error) {
 	ref, ok := cfg.Roles[role]
 	if !ok {
 		return nil, fmt.Errorf("no model role %q in config/models.json", role)
+	}
+	if m := os.Getenv("LANTERN_RANKER_MODEL"); m != "" && role == "ranker" {
+		ref.Model = m // deploy-time override (Terraform var ranker_model)
 	}
 	prices, err := llm.LoadPrices("config/prices.json")
 	if err != nil {

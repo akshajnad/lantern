@@ -1,0 +1,90 @@
+# Overlay on ../otel-gateway.yaml for Cloud Ops demo windows (ADR-004,
+# docs/CLOUD.md). Local backends keep getting everything; the cloud gets a
+# filtered slice:
+#  - traces: every error trace + 10% of the rest (tail sampling) -> Telemetry API
+#  - spanmetrics + servicegraph -> Managed Prometheus (Prometheus-style names,
+#    so the same PromQL catalog and alert rules work in the cloud)
+#  - the ~10 Kubernetes metrics the catalog uses, federated from the local
+#    Prometheus with an explicit allowlist -> Managed Prometheus
+extraEnvs:
+  - name: GOOGLE_APPLICATION_CREDENTIALS
+    value: /var/secrets/gcp/key.json
+  - name: GOOGLE_CLOUD_PROJECT
+    valueFrom:
+      secretKeyRef: {name: gcp-exporter, key: project}
+extraVolumes:
+  - name: gcp-key
+    secret:
+      secretName: gcp-exporter
+      items: [{key: key.json, path: key.json}]
+extraVolumeMounts:
+  - name: gcp-key
+    mountPath: /var/secrets/gcp
+    readOnly: true
+config:
+  extensions:
+    google_client_auth:
+      project: ${env:GOOGLE_CLOUD_PROJECT}
+      quota_project: ${env:GOOGLE_CLOUD_PROJECT}
+  receivers:
+    prometheus/federate:
+      config:
+        scrape_configs:
+          - job_name: federate
+            scrape_interval: 30s
+            honor_labels: true
+            metrics_path: /federate
+            params:
+              "match[]":
+                - '{__name__=~"container_cpu_usage_seconds_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_periods_total|container_memory_working_set_bytes",namespace="boutique",container!=""}'
+                - '{__name__=~"kube_pod_container_resource_limits|kube_pod_container_status_restarts_total|kube_pod_container_status_last_terminated_reason|kube_pod_status_ready",namespace="boutique"}'
+                - '{__name__=~"kube_deployment_status_replicas_available|kube_deployment_spec_replicas",namespace="boutique"}'
+            static_configs:
+              - targets: [kps-prometheus.observability.svc:9090]
+  processors:
+    resource/gcp_project_id:
+      attributes:
+        - {key: gcp.project_id, value: "${env:GOOGLE_CLOUD_PROJECT}", action: insert}
+    tail_sampling:
+      decision_wait: 10s
+      policies:
+        - name: errors
+          type: status_code
+          status_code: {status_codes: [ERROR]}
+        - name: slow
+          type: latency
+          latency: {threshold_ms: 500}
+        - name: sample
+          type: probabilistic
+          probabilistic: {sampling_percentage: 10}
+  exporters:
+    otlp_http/gcp:
+      endpoint: https://telemetry.googleapis.com
+      encoding: proto
+      auth:
+        authenticator: google_client_auth
+    googlemanagedprometheus:
+      project: ${env:GOOGLE_CLOUD_PROJECT}
+      metric:
+        # Keep the labels the catalog queries filter on.
+        resource_filters:
+          - prefix: k8s.namespace
+  service:
+    extensions: [health_check, google_client_auth]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, filter/healthchecks, k8s_attributes, batch]
+        exporters: [otlp_grpc/tempo, spanmetrics, servicegraph]
+      traces/gcp:
+        receivers: [otlp]
+        processors: [memory_limiter, filter/healthchecks, k8s_attributes, tail_sampling, resource/gcp_project_id, batch]
+        exporters: [otlp_http/gcp]
+      metrics:
+        receivers: [spanmetrics, servicegraph]
+        processors: [memory_limiter, batch]
+        exporters: [otlp_http/prometheus, googlemanagedprometheus]
+      metrics/federate:
+        receivers: [prometheus/federate]
+        processors: [memory_limiter, batch]
+        exporters: [googlemanagedprometheus]

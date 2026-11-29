@@ -68,14 +68,15 @@ resource "google_project_iam_member" "run_read" {
   member   = google_service_account.run.member
 }
 
-# The kind collector: may only write telemetry.
+# The kind collector: may only write telemetry (Telemetry API for logs and
+# traces; metricWriter for the Managed Prometheus exporter).
 resource "google_service_account" "exporter" {
   account_id   = "lantern-exporter"
   display_name = "kind OTel collector (Telemetry API writer)"
 }
 
 resource "google_project_iam_member" "exporter" {
-  for_each = toset(["roles/telemetry.writer", "roles/serviceusage.serviceUsageConsumer"])
+  for_each = toset(["roles/telemetry.writer", "roles/monitoring.metricWriter", "roles/serviceusage.serviceUsageConsumer"])
   project  = var.project_id
   role     = each.value
   member   = google_service_account.exporter.member

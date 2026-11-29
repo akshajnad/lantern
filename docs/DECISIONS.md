@@ -224,3 +224,16 @@ The replay clock starts at `alert_time + 30s`. That is Alertmanager's `group_wai
 **Status:** Accepted (2026-11-28)
 
 The live backend fetches the requested window with the recorder's queries and delegates filtering, evidence IDs and topology to the replay backend. Live and replay therefore can't drift apart. Live change diffs compare against each object's previous audited version (6 h lookback), because there is no pre-incident snapshot live.
+
+---
+
+## ADR-020: Cloud path shape
+**Status:** Accepted (2026-11-28). Not yet applied: each resource waits for owner approval (docs/CLOUD.md).
+
+- **Export.** Logs and traces go over OTLP to the Telemetry API (`telemetry.googleapis.com`), which is Google's current recommended path; the `googlecloud` exporter is being retired. Metrics go through the `googlemanagedprometheus` exporter. It keeps Prometheus-style names, so the same PromQL metric catalog and alert expressions work locally and in the cloud. The one difference is GMP's reserved `namespace` label, which becomes `exported_namespace`; `cloudbackend.RewriteForGMP` handles it. Kubernetes metrics are federated from the local Prometheus with an explicit allowlist of the ~10 the catalog uses. Traces are tail-sampled: all errors, all >500 ms, and 10% of the rest.
+- **Backend.** `cloudbackend` fetches each window and delegates to the replay backend, as the live backend does (ADR-019). There is no Kubernetes API from the cloud, so topology comes from traces and the service graph only.
+- **Investigator.** `lantern serve` runs on Cloud Run: internal ingress, invoked only by Eventarc, max 1 instance, scale to zero. Its service account has viewer roles and read-only OAuth scopes, and the process refuses autonomy above L1. Nothing in GCP holds cluster credentials, so the cloud path cannot execute a mitigation, by construction rather than by policy.
+- **Idempotence and page reduction.** Pub/Sub is at-least-once, so the handler admits each Monitoring `incident_id` once. An alert that opens within 10 minutes of an investigation is recorded as a `grouped` page of it. Pages per investigation in `lantern.runs` is the page-reduction metric.
+- **Secrets.** The Gemini key is added to Secret Manager out of band, so it is never in Terraform state. The exporter's service-account key lives only in `.cache/gcp/` (gitignored) and in a cluster Secret that exists only while export is on.
+
+**Unverified until the first demo window:** the exact OTLP log/trace field names in Cloud Logging and Cloud Trace (the mappers accept several spellings), whether the GMP `namespace` rename applies to federated series, and whether the PromQL alert conditions match the exported names. The first export session checks each one against live data before an investigation result is reported.

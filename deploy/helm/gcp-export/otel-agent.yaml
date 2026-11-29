@@ -1,0 +1,62 @@
+# Overlay on ../otel-agent.yaml for Cloud Ops demo windows (ADR-004,
+# docs/CLOUD.md). Adds a second log exporter to the Telemetry API; Loki keeps
+# getting everything. Helm replaces lists, so the base's volumes are restated.
+#   make cloud-export-on / cloud-export-off
+extraEnvs:
+  - name: GOOGLE_APPLICATION_CREDENTIALS
+    value: /var/secrets/gcp/key.json
+  - name: GOOGLE_CLOUD_PROJECT
+    valueFrom:
+      secretKeyRef: {name: gcp-exporter, key: project}
+extraVolumes:
+  - name: audit-logs
+    hostPath:
+      path: /var/log/kubernetes
+      type: DirectoryOrCreate
+  - name: gcp-key
+    secret:
+      secretName: gcp-exporter
+      items: [{key: key.json, path: key.json}]
+extraVolumeMounts:
+  - name: audit-logs
+    mountPath: /var/log/kubernetes
+    readOnly: true
+  - name: gcp-key
+    mountPath: /var/secrets/gcp
+    readOnly: true
+config:
+  extensions:
+    google_client_auth:
+      project: ${env:GOOGLE_CLOUD_PROJECT}
+      quota_project: ${env:GOOGLE_CLOUD_PROJECT}
+  processors:
+    resource/gcp_project_id:
+      attributes:
+        - {key: gcp.project_id, value: "${env:GOOGLE_CLOUD_PROJECT}", action: insert}
+  exporters:
+    otlp_grpc/gcp:
+      endpoint: telemetry.googleapis.com:443
+      balancer_name: pick_first
+      auth:
+        authenticator: google_client_auth
+      sending_queue:
+        queue_size: 2000
+  service:
+    extensions: [health_check, google_client_auth]
+    pipelines:
+      logs:
+        receivers: [file_log]
+        processors: [memory_limiter, k8s_attributes, filter/namespaces, batch]
+        exporters: [otlp_http/loki]
+      logs/gcp:
+        receivers: [file_log]
+        processors: [memory_limiter, k8s_attributes, filter/namespaces, resource/gcp_project_id, batch]
+        exporters: [otlp_grpc/gcp]
+      logs/audit:
+        receivers: [file_log/audit]
+        processors: [memory_limiter, resource/audit, batch]
+        exporters: [otlp_http/loki]
+      logs/audit_gcp:
+        receivers: [file_log/audit]
+        processors: [memory_limiter, resource/audit, resource/gcp_project_id, batch]
+        exporters: [otlp_grpc/gcp]

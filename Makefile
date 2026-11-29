@@ -7,10 +7,10 @@ GO_PKGS := ./...
 -include .env
 export GEMINI_API_KEY GCP_PROJECT
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-export-on cloud-export-off
 
 help: ## Show targets
-	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
 
 up: ## Bring up colima + kind + observability + Online Boutique
 	./scripts/up.sh
@@ -64,3 +64,40 @@ eval-ci: build ## Replay eval on the committed 8-incident CI subset
 
 demo: ## Run the 2-minute demo script
 	./scripts/demo.sh
+
+# --- Cloud path (Phase 3, docs/CLOUD.md). Every apply needs owner approval. ---
+TF := terraform -chdir=deploy/terraform
+TF_VARS = -var project_id=$(GCP_PROJECT) $(if $(IMAGE),-var image=$(IMAGE))
+
+cloud-plan: ## Show what Terraform would create/change (no changes made)
+	$(TF) init -input=false >/dev/null
+	$(TF) plan $(TF_VARS)
+
+cloud-apply: ## Create/update the cloud resources (ask the owner first; IMAGE=... adds Cloud Run)
+	$(TF) apply $(TF_VARS)
+
+cloud-image: ## Build and push the Cloud Run image; prints IMAGE
+	./scripts/cloud-image.sh
+
+cloud-secret: ## Store GEMINI_API_KEY in Secret Manager (never in Terraform state)
+	@printf %s "$$GEMINI_API_KEY" | gcloud secrets versions add gemini-api-key --project $(GCP_PROJECT) --data-file=- >/dev/null && echo "secret version added"
+
+cloud-destroy: ## Delete every cloud resource Terraform created
+	$(TF) destroy $(TF_VARS)
+
+GCP_KEY ?= .cache/gcp/exporter.sa-key.json
+OTEL_CHART := $(shell . scripts/versions.env && echo $$OTEL_CHART)
+HELM_OTEL = helm --kube-context kind-lantern -n observability upgrade --reuse-values=false
+
+cloud-export-on: ## Start exporting the filtered telemetry slice to Cloud Ops (billable while on; see docs/CLOUD.md)
+	@test -f $(GCP_KEY) || { echo "missing $(GCP_KEY): see docs/CLOUD.md (exporter key)"; exit 1; }
+	kubectl --context kind-lantern -n observability create secret generic gcp-exporter \
+	  --from-file=key.json=$(GCP_KEY) --from-literal=project=$(GCP_PROJECT) --dry-run=client -o yaml | kubectl --context kind-lantern apply -f -
+	$(HELM_OTEL) otel-gateway open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-gateway.yaml -f deploy/helm/gcp-export/otel-gateway.yaml
+	$(HELM_OTEL) otel-agent open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-agent.yaml -f deploy/helm/gcp-export/otel-agent.yaml
+	@echo "exporting to Cloud Ops; run 'make cloud-export-off' when the demo is over"
+
+cloud-export-off: ## Stop exporting to Cloud Ops (local stack unchanged)
+	$(HELM_OTEL) otel-gateway open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-gateway.yaml
+	$(HELM_OTEL) otel-agent open-telemetry/opentelemetry-collector --version $(OTEL_CHART) -f deploy/helm/otel-agent.yaml
+	kubectl --context kind-lantern -n observability delete secret gcp-exporter --ignore-not-found
