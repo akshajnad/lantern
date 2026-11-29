@@ -191,11 +191,17 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
   - Single-prompt baseline (a).
   - Eval harness, plus a CI replay eval on every push.
   - Runs that need a paid LLM are blocked on a Gemini API key.
+- **2026-11-28 (Sat):**
+  - Campaign: 58 incidents with verified impact plus 2 `no_impact`, from 60 seeds. Two hibernation events (the battery ran out, then the lid was closed) cost about 2 h and two seeds. The fix for those was operational: stay on AC.
+  - Steady-state drift. The frontend p95 baseline rose from about 30 ms to about 200 ms over 15 h of load, so the 500 ms latency alert sometimes fired with no fault and blocked the steady-state check (4 seeds). Restarting the load generator, which is excluded from changes, resets it.
+  - The LLM provider switched to OpenAI at the owner's request (ADR-021). The Gemini free tier allowed 20 requests a day on 3.8-flash.
+  - First dev table, n=40: rules 98% top-1, Lantern on gpt-6.1-terra 95%, single prompt 82%. The LLM adds no top-1 accuracy over the rules on this testbed. Both of its errors were overriding a correct rules answer in favour of a decoy rollout. This is reported as-is (see the README) and not tuned on.
+  - Phase 3 code (Terraform, the cloud backend, `lantern serve`, export overlays) is written and tested. No cloud resources have been created yet.
 
 ## Inputs needed from the owner
-- A Gemini API key (AI Studio); ideally also set a spend cap in AI Studio billing.
-- A GitHub repo (public?) for CI and the fixture releases.
-- Later, for phase 3: a GCP project ID with trial or education credits, plus approval per resource.
+- ~~LLM key~~: OpenAI key received 2026-11-28.
+- ~~GitHub repo~~: github.com/akshajnad/lantern, public.
+- Phase 3: GCP project `project-96c81e23-a10e-404b-90e` received. Still needed: `gcloud auth login` plus `gcloud auth application-default login`, and approval of the resource list in docs/CLOUD.md.
 
 ## Verification
 - **Phase 1:** `make up && make chaos-smoke && lantern fixtures verify fixtures/v1`.
