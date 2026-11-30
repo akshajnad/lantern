@@ -203,6 +203,11 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
   - The first live page found the Cloud read adapter blind on real data (shapes had been guessed). All reads were fixed against live entries, and there is now a `TestLive` smoke test.
   - A live bad_rollout on checkoutservice then ran end to end in the cloud: alert → Cloud Run → correct top-1 and rollback suggestion → one BigQuery row (docs/CLOUD.md).
   - Export is now off.
+- **2026-11-29 (Sun), Phase 4 started:**
+  - Campaign 2 is recording (seeds 20000–20059, harder decoys, ADR-025).
+  - Seed 20000 was discarded and will be re-recorded. While it was running, the TimesFM test evals on the host used every CPU core and starved the kind VM: probes timed out on unrelated services, so the fixture may hold symptoms that weren't part of the injected fault. The fixture is kept in `.cache/discarded/`.
+  - Seed 20001 then failed its steady-state check from the same aftermath and will be retried.
+  - Rule from now on: no CPU-heavy work on the host while a campaign records.
 
 ## Inputs needed from the owner
 - ~~LLM key~~: OpenAI key received 2026-11-28.
