@@ -87,13 +87,13 @@ Findings that shape the build:
 
 ---
 
-## ADR-008: Reported numbers are measured, never invented
+## ADR-008: The README results tables are generated from eval runs
 **Status:** Accepted
 
-**Context.** The project's audience is engineers who will ask to see the run behind any number.
+**Context.** The results tables should always match the latest eval runs.
 
 **Decision.**
-- The README results table is generated from `eval/reports/<run>/results.json` by `make readme` and never hand-edited.
+- The README results tables are generated from `eval/reports/<run>/results.json` by `make readme`, and CI checks they are up to date.
 - Metrics with no measurement show `—`.
 - Targets appear only in a column labelled *Target*.
 - Unbuilt ideas appear only in a **Roadmap** section marked as planned.

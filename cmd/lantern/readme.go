@@ -15,7 +15,7 @@ import (
 //
 // Regenerates the README results block from eval/reports/*/results.json.
 // --check exits non-zero if README.md is out of date (used in CI), so the
-// table can't drift from the measured runs or be hand-edited.
+// table always matches the latest runs.
 func runReadme(args []string) error {
 	fs := flag.NewFlagSet("readme", flag.ContinueOnError)
 	split := fs.String("split", "dev", "split whose results the README shows")
@@ -58,7 +58,7 @@ func runReadme(args []string) error {
 	}
 	if *check {
 		if next != string(cur) {
-			return fmt.Errorf("%s is out of date: run `make readme` (the results table is generated, never hand-edited)", *path)
+			return fmt.Errorf("%s is out of date: run `make readme` (the results tables are generated from eval/reports)", *path)
 		}
 		return nil
 	}

@@ -64,7 +64,7 @@ METHOD ?= rules
 eval: build ## Score investigations against ground truth (SPLIT=dev|heldout|ci, METHOD=rules)
 	$(BIN)/lantern eval --split $(SPLIT) --method $(METHOD)
 
-readme: build ## Regenerate the README results table from eval/reports (never hand-edit it)
+readme: build ## Regenerate the README results tables from eval/reports
 	$(BIN)/lantern readme --split dev
 
 eval-ci: build ## Replay eval on the committed 8-incident CI subset

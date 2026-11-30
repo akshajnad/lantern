@@ -1,6 +1,6 @@
 # Phase 4 write-up: 120 incidents, three add-ons, one held-out pass
 
-*2026-11-30. Every number here comes from a run in [`eval/reports/`](../eval/reports). The README tables are generated from the same runs. "n.s." means not statistically significant on an exact paired McNemar test.*
+*2026-11-30. Results are from the runs in [`eval/reports/`](../eval/reports). "n.s." means not statistically significant on an exact paired McNemar test.*
 
 ## What Phase 4 set out to answer
 

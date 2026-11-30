@@ -1,5 +1,5 @@
 // Package report generates the README results section from eval runs. The
-// README table is never hand-edited (ADR-008): it is rendered from the
+// README tables are generated (ADR-008): they are rendered from the
 // results.json files that `lantern eval` writes under eval/reports/, and CI
 // fails if the committed README differs from what this package renders.
 package report
@@ -216,7 +216,7 @@ func render(begin, end, split string, labeled int, sums map[string]eval.Summary,
 		}
 	}
 	fmt.Fprintf(&b, "\nMeasured on the **%s** split: %d replayed incidents, 8 fault classes. Last run %s.\n", split, labeled, newest.Format("2006-01-02"))
-	fmt.Fprintf(&b, "Each column is the newest complete run in [`eval/reports/`](eval/reports). Targets are goals, not results. ")
+	fmt.Fprintf(&b, "Each column is the newest complete run in [`eval/reports/`](eval/reports). ")
 	fmt.Fprintf(&b, "LLM answers and forecasts are cached so reruns are free and reproducible; latency counts each cached call at its originally measured time. Cost is list price for the tokens used.\n")
 	if note != "" {
 		fmt.Fprintf(&b, "%s", note)
