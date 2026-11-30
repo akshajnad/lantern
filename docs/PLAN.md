@@ -3,7 +3,7 @@
 > Living document. Approved 2026-11-27. Versions verified against release pages on that date; re-verify before bumping.
 
 ## Context
-Lantern is a portfolio project aimed at Google Cloud Observability / SRE / Cloud Run teams: an open, *measured* take on Gemini Cloud Assist Investigations. A chaos injector breaks Online Boutique on kind in known ways, records ground truth, and scores every investigation. The repo is empty (README + initial commit). Decisions are recorded as ADRs in [DECISIONS.md](DECISIONS.md); the system design is in [ARCHITECTURE.md](ARCHITECTURE.md).
+Lantern is an open, *measured* take on Gemini Cloud Assist Investigations. A chaos injector breaks Online Boutique on kind in known ways, records ground truth, and scores every investigation. The repo is empty (README + initial commit). Decisions are recorded as ADRs in [DECISIONS.md](DECISIONS.md); the system design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Machine: M-series, 24 GB RAM, 14 cores. Installed: Go 1.26.1, uv 0.12.19, kubectl 1.33.9. **Missing:** docker/colima, kind, helm, ollama. **Too old:** Go (ADK needs ≥1.26.10) and kubectl (1.33 is outside the supported skew for a 1.37 cluster).
 
