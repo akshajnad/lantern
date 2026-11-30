@@ -210,6 +210,7 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
   - Rule from now on: no CPU-heavy work on the host while a campaign records.
   - Seed 20009 discarded: the laptop ran out of battery and was hibernated for 5 minutes during its recovery window, leaving a gap in the fixture.
   - Seed 20021 discarded (2026-11-30): the lid was closed on battery, and clamshell sleep overrides `caffeinate`. The kind VM froze for 2.5 minutes during the fault hold, so the revert ran late and the fixture has a gap. Recording needs AC power and an open lid.
+  - Campaign 2 finished 2026-11-30 09:14: 58 recorded, 2 failed, 6 no-impact, in 13h44m. The re-audit of all 107 fixtures flagged the same 5 and nothing new, including seeds 20014–20018, which recorded on battery. The 5 flagged incidents were removed. Re-records started 09:16: campaign 2 seeds 20000, 20001, 20004, 20006, 20009 and 20021, then campaign 1 seeds 10000, 10005, 10046 and 10055, all with `--decoy-settle 12m`.
   - Seed 20004 (and other adservice-decoy seeds) failed the decoy-settle check: adservice's JVM warm-up outlasts 5 minutes. These are retried with `--decoy-settle`.
   - The ADR-026 contention audit flagged campaign-1 seeds 10000, 10005, 10046 and 10055, plus seed 20006. All are re-recorded before scoring.
 
