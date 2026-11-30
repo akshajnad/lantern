@@ -208,6 +208,9 @@ The rest stays as planned, pulled forward by however much slack Phase 2 frees up
   - Seed 20000 was discarded and will be re-recorded. While it was running, the TimesFM test evals on the host used every CPU core and starved the kind VM: probes timed out on unrelated services, so the fixture may hold symptoms that weren't part of the injected fault. The fixture is kept in `.cache/discarded/`.
   - Seed 20001 then failed its steady-state check from the same aftermath and will be retried.
   - Rule from now on: no CPU-heavy work on the host while a campaign records.
+  - Seed 20009 discarded: the laptop ran out of battery and was hibernated for 5 minutes during its recovery window, leaving a gap in the fixture.
+  - Seed 20004 (and other adservice-decoy seeds) failed the decoy-settle check: adservice's JVM warm-up outlasts 5 minutes. These are retried with `--decoy-settle`.
+  - The ADR-026 contention audit flagged campaign-1 seeds 10000, 10005, 10046 and 10055, plus seed 20006. All are re-recorded before scoring.
 
 ## Inputs needed from the owner
 - ~~LLM key~~: OpenAI key received 2026-11-28.
