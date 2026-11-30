@@ -338,3 +338,47 @@ Its fingerprint is probe timeouts on services the fault didn't touch.
 - Components the fault class legitimately disturbs are not counted: CoreDNS for dns, faultgate for tls_expired and rate_limit, toxiproxy for dep_latency.
 
 Flagged incidents are re-recorded (same seed, so the same variant) before scoring. The rule was committed before it was run, and applies to every incident in both campaigns, including held-out ones.
+
+## ADR-027: Final configuration and the held-out pass, fixed before it runs (2026-11-30)
+
+**Context.** The dev split is final: 73 scorable incidents from both campaigns, and the ADR-026 audit flags none of them. Everything below was decided from dev results alone. The held-out split (38 scorable incidents) hasn't been run.
+
+**Final configuration: Lantern core (gpt-6.1-terra ranker) + Historian + Scribe. TimesFM stays off.** The dev evidence (top-1, n=73):
+
+| Method | Top-1 on dev |
+|---|---|
+| core | 70/73 |
+| core + Historian | 71/73 |
+| core + TimesFM | 71/73 |
+
+- **Historian and TimesFM:** both fix the same incident, one where the LLM followed a decoy rollout, so the gains don't stack. TimesFM adds about 8.7 s to time to first hypothesis and needs a Python sidecar; Historian adds nothing measurable to latency. So Historian goes in and TimesFM doesn't.
+- **Scribe:** it doesn't touch the ranking and is in the final configuration for the postmortems.
+- **Ranker model:** the lite ranker (gpt-6-luna) ties core exactly on dev (same misses, about 1/8 the cost). We keep the ranker model declared at the start rather than switch on a tie, and the lite ranker is reported alongside.
+
+**None of these dev differences is statistically significant** (exact McNemar test on paired outcomes):
+- core vs rules: 4 vs 1 discordant incidents, p≈0.38.
+- Historian vs core: 1 vs 0, p=1.
+- Only the gap to the single-prompt baseline is clearly significant: 17 vs 1, p<0.001.
+
+**The held-out pass.** One pass over these methods, each run exactly once, in this order:
+1. rules
+2. dump (single prompt)
+3. core
+4. core, lite ranker
+5. core, no topology
+6. core, no citations
+7. core + Historian
+8. core + TimesFM
+9. core + Historian + TimesFM + Scribe
+10. final
+
+Its rules:
+- **Historian memory** is all 73 dev incidents. Held-out labels are read only by the scorer.
+- **Logging:** every run is logged in `eval/heldout_runs.jsonl`, and the generated README says how many runs were made per method, so a rerun can't go unreported.
+- **Spend:** about $2 estimated (dump ≈ $1.10, the rest ≈ $0.03–0.15 each).
+- **Results** are published whatever they show. No change made after seeing them may be scored on this split again.
+- **Reading the numbers:** with n=38, differences of a few incidents are within noise, and the write-up reports paired tests, not just percentages.
+
+**Dev-eval fixes made before this ADR.** Both affected latency only, and the affected rows were re-run:
+- The TimesFM cache didn't replay the sidecar's latency, so cached reruns looked about 9 s faster.
+- Scribe's `Took` was never recorded, so the Scribe rows overstated time to final ranking by about 7 s.
