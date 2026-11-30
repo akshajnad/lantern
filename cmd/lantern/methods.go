@@ -33,6 +33,7 @@ type graphMethod struct {
 	auditDir string
 	hist     *historian.Index // nil = no Historian
 	scribe   *llm.Client      // nil = no postmortem
+	fc       signals.Forecaster
 }
 
 func (m graphMethod) Name() string { return m.name }
@@ -51,6 +52,9 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 		auditPath = filepath.Join(m.auditDir, fx.Manifest.IncidentID+".audit.jsonl")
 	}
 	cfg := graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}
+	if m.fc != nil {
+		cfg.Forecaster = m.fc
+	}
 	if m.hist != nil {
 		id := fx.Manifest.IncidentID // leave-one-out: never recall the incident itself
 		cfg.Recall = func(fs signals.Facts) []rank.Precedent { return m.hist.Recall(fs, id, 3) }

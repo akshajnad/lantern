@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/akshajnad/lantern/internal/tsfm"
 	"os"
 	"path/filepath"
 	"time"
@@ -26,6 +27,7 @@ func runEval(args []string) error {
 	noCite := fs.Bool("no-citations", false, "ablation: don't require evidence citations")
 	withHist := fs.Bool("historian", false, "lantern: show the ranker similar past dev incidents (leave-one-out on dev)")
 	withScribe := fs.Bool("scribe", false, "lantern: write a postmortem per incident with the summarizer role")
+	forecastURL := fs.String("forecast", "", "lantern: add the TimesFM forecast-residual signal from this sidecar URL (e.g. http://127.0.0.1:8099)")
 	fixtures := fs.String("fixtures", "", "fixture root (default fixtures/v1, or fixtures/ci for --split ci)")
 	labels := fs.String("labels", "", "label file (default labels/<split>.jsonl)")
 	outRoot := fs.String("out", "eval/reports", "report root")
@@ -56,17 +58,18 @@ func runEval(args []string) error {
 		}
 		gm := graphMethod{name: name, ranker: rk, autonomy: graph.Autonomy(*autonomy), noTopo: *noTopo, noCite: *noCite}
 		if *withHist {
-			fr := *fixtures
-			if fr == "" {
-				fr = "fixtures/v1"
-			}
-			ix, err := buildHistorian(context.Background(), fr, ".cache/historian")
+			// Memory is always the dev incidents, whatever split is scored.
+			ix, err := buildHistorian(context.Background(), "fixtures/v1", ".cache/historian")
 			if err != nil {
 				return err
 			}
 			fmt.Fprintf(os.Stderr, "historian: %d dev incidents in memory\n", ix.Len())
 			gm.hist = ix
 			gm.name += "-historian"
+		}
+		if *forecastURL != "" {
+			gm.fc = &tsfm.Client{URL: *forecastURL, CacheDir: ".cache/tsfm"}
+			gm.name += "-timesfm"
 		}
 		if *withScribe {
 			if gm.scribe, err = newRanker(context.Background(), "summarizer"); err != nil {

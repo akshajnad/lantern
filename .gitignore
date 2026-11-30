@@ -17,3 +17,4 @@ labels/smoke/
 /deploy/terraform/terraform.tfvars
 /deploy/terraform/.terraform.lock.hcl.bak
 *.sa-key.json
+.venv/

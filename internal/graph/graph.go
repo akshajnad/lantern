@@ -61,6 +61,8 @@ type Config struct {
 	// Recall returns similar past incidents for the ranker's prompt (the
 	// Historian; nil = off). It must exclude the incident being investigated.
 	Recall func(signals.Facts) []rank.Precedent
+	// Forecaster adds the TimesFM forecast-residual signal (nil = off).
+	Forecaster signals.Forecaster
 }
 
 // Mitigation is a proposed action with a dry-run rendering.
@@ -212,13 +214,17 @@ func (r *run) build() (agent.Agent, error) {
 	sLogs, sMetrics := sig("sig_logs", signals.Logs), sig("sig_metrics", signals.Metrics)
 	sTraces, sChanges := sig("sig_traces", signals.Traces), sig("sig_changes", signals.Changes)
 	sAlerts := sig("sig_alerts", signals.Alerts)
+	sigNodes := []workflow.Node{sAlerts, sLogs, sMetrics, sTraces, sChanges}
+	if r.cfg.Forecaster != nil {
+		sigNodes = append(sigNodes, sig("sig_forecast", signals.ForecastBreaks(r.cfg.Forecaster)))
+	}
 	join := workflow.NewJoinNode("join")
 
 	rk := workflow.NewFunctionNode("rank", func(ctx agent.Context, in map[string]any) (string, error) {
 		t0 := time.Now()
 		defer r.step("rank", t0)
 		fs := signals.Facts{Now: b.Now()}
-		for _, k := range []string{"sig_alerts", "sig_logs", "sig_metrics", "sig_traces", "sig_changes"} {
+		for _, k := range []string{"sig_alerts", "sig_logs", "sig_metrics", "sig_traces", "sig_changes", "sig_forecast"} {
 			if v, ok := in[k].([]signals.Fact); ok {
 				fs.Facts = append(fs.Facts, v...)
 			}
@@ -300,8 +306,8 @@ func (r *run) build() (agent.Agent, error) {
 	eb := workflow.NewEdgeBuilder()
 	eb.Add(workflow.Start, intake)
 	eb.Add(intake, topology)
-	eb.AddFanOut(topology, sAlerts, sLogs, sMetrics, sTraces, sChanges)
-	eb.AddFanIn(join, sAlerts, sLogs, sMetrics, sTraces, sChanges)
+	eb.AddFanOut(topology, sigNodes...)
+	eb.AddFanIn(join, sigNodes...)
 	eb.Add(join, rk)
 	eb.Add(rk, mitigate)
 	return workflowagent.New(workflowagent.Config{Name: "lantern_investigation", Description: "root-cause investigation", Edges: eb.Build()})
