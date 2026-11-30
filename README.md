@@ -70,10 +70,10 @@ make readme                                    # regenerate the table above
 ```
 
 ## Roadmap (planned, not built)
-- Run the held-out split once, with the final configuration.
-- Harder variants: concurrent faults, noisier decoys, faults on services with no traces.
-- Historian (dev-only incident memory), TimesFM residuals, the Scribe postmortem writer.
-- A live Cloud Run demo: a Cloud Monitoring alert starts an investigation that writes a BigQuery row ([docs/CLOUD.md](docs/CLOUD.md)).
+- Phase 4 is in progress: campaign 2 (60 harder incidents with config and adjacent decoys) is recording. The Historian, the TimesFM 2.5 forecast signal and the Scribe postmortem writer are built and tested; their dev results will be added here once measured ([ADR-023–025](docs/DECISIONS.md)).
+- Run the held-out split once, with the final configuration, after campaign 2.
+- Concurrent faults (they need multi-answer labels and scoring).
+- Speed up the cloud path's time to first hypothesis (30–60 s now, mostly sequential Cloud API reads).
 
 ## Docs
 - [Plan](docs/PLAN.md)

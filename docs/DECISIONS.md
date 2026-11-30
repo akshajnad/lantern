@@ -276,3 +276,50 @@ Details that differ by provider, each covered by a test:
 - `TestLive` in `internal/obs/cloudbackend` runs every read against a real project (`LANTERN_LIVE_PROJECT`), so drift in these shapes shows up as a test failure, not a silent empty answer.
 
 **Consequence.** No secret exists for export. Recreating the cluster rotates its signing key, so `make cloud-wif` has to be re-run.
+
+## ADR-023: Historian, a dev-only incident memory (2026-11-29)
+
+**Decision.** The Historian recalls up to 3 resolved incidents whose symptoms resemble the current one and shows them to the LLM ranker as precedents:
+- **Similarity:** TF-IDF cosine over fact signatures (signal, signal@service, signal@service->target). It is deterministic, free, and explainable, since the shared signals are shown.
+- **Prompt:** precedents are appended after the facts, with an instruction to weigh them against the facts and never cite them as evidence.
+- **No historian:** the prompt is byte-identical to before, so cached answers stay valid.
+
+**Leakage rules:**
+- The index is built only from `labels/dev.jsonl` and dev fixtures.
+- Recall excludes the incident being scored (leave-one-out).
+- Held-out incidents are never in memory.
+- The rules ranker never sees precedents.
+
+**Baseline for the memory itself** (`lantern historian`, dev n=42, leave-one-out): the nearest precedent alone is right 62% of the time on service and class, 74% on service. That is useful signal, well below the rules (98%), so precedents are advice to the LLM, not a ranker. The ablation (Lantern with vs without the Historian) is the number that decides whether it stays.
+
+## ADR-024: TimesFM 2.5 forecast-residual signal (2026-11-29)
+
+**Context.** The plan named "TimesFM 2.5 via `timesfm[mlx]`". Checked 2026-11-29: the package is at 3.0.2 (Apache-2.0 code), but its MLX backend runs only TimesFM 3.0, whose weights are under a non-commercial license. The 2.5 weights (`google/timesfm-2.5-200m-pytorch`) are Apache-2.0.
+
+**Decision:**
+- **Sidecar:** a local Python process (`tools/tsfm`, uv-pinned, bound to 127.0.0.1) serves 2.5 on the PyTorch backend.
+- **Signal:** each catalog series (traffic, latency, CPU, memory) is forecast over the recent window from its own pre-incident history. A `metrics.forecast_break` fact is emitted when the actual leaves the 10–90% band by z >= 4 for 2+ consecutive points.
+- **Reproducibility:** responses are cached by request hash, so reruns don't need the model and give identical facts.
+- **Scope:** off by default (`--forecast`), never in CI.
+
+**Consequences:**
+- The rules ranker doesn't use the new signal; only the LLM sees it, so its value is measured as an ablation.
+- Latency for the TimesFM variant is quoted from cold runs. A cached forecast costs nothing on rerun, unlike the LLM cache, which replays measured latency.
+- Thresholds are only ever adjusted on dev.
+
+## ADR-025: Harder incidents for Phase 4; Scribe outside the ranking path (2026-11-29)
+
+**Harder incidents.** Campaign 1 is too easy: rules reach 98% top-1, and the injector and the rules share an author. Campaign 2 (seeds 20000–20059) keeps the fault classes and makes the noise adversarial. These are recorded in each label's `noise` field and assigned to splits by seed hash, like campaign 1:
+- **Decoy rate:** 80%, up from 40%.
+- **Config decoys:** half of the decoys also change config (`LOG_LEVEL=debug`). That is the same "new version + config change" shape the rules use to recognise a bad rollout.
+- **Adjacent decoys:** half of the decoys roll a direct caller or callee of the faulty service, where symptoms show up anyway.
+- **Safeguard:** the runner waits out any alert a decoy's rollout causes before injecting, so the decoy can't be counted as impact.
+
+Concurrent faults stay on the roadmap: they need multi-answer labels and scoring.
+
+**Scribe.** The postmortem writer runs after the investigation, not as a graph node, so "time to final ranking" and ranking cost exclude it. It is scored on its own:
+- the share of validated LLM drafts versus template fallbacks
+- citation validity
+- cost
+
+A draft must name the ranked #1 as root cause and cite only existing evidence, otherwise it is retried once and then replaced by a deterministic template.
