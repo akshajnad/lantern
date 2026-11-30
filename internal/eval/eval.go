@@ -7,6 +7,7 @@ package eval
 import (
 	"context"
 	"fmt"
+	"github.com/akshajnad/lantern/internal/boutique"
 	"math"
 	"sort"
 	"strings"
@@ -92,6 +93,9 @@ type Result struct {
 	Fallback       string           `json:"fallback,omitempty"` // LLM method fell back (see Investigation.Fallback)
 	Error          string           `json:"error,omitempty"`
 	Precedents     int              `json:"precedents,omitempty"`
+	// Variant is the incident's noise: clean, decoy or decoy+config, with
+	// "+adjacent" when the decoy rolled a direct caller/callee of the target.
+	Variant string `json:"variant"`
 	// Postmortem scoring (Scribe runs only).
 	Postmortem         bool     `json:"postmortem,omitempty"`
 	PostmortemDrafted  bool     `json:"postmortem_drafted,omitempty"` // a validated LLM draft, not the template
@@ -102,7 +106,7 @@ type Result struct {
 
 // Score compares one investigation with its label.
 func Score(l label.Label, inv Investigation) Result {
-	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, Total: inv.Total, CostUSD: inv.CostUSD, Fallback: inv.Fallback}
+	r := Result{IncidentID: l.IncidentID, Class: l.FaultClass, Target: l.TargetService, TTFH: inv.TimeToFirstHypothesis, Total: inv.Total, CostUSD: inv.CostUSD, Fallback: inv.Fallback, Variant: VariantOf(l)}
 	seenSvc := map[string]bool{}
 	for i, h := range inv.Hypotheses {
 		if i == 0 {
@@ -137,6 +141,28 @@ func Score(l label.Label, inv Investigation) Result {
 	}
 	return r
 }
+
+// VariantOf names an incident's noise variant from its label.
+func VariantOf(l label.Label) string {
+	v := "clean"
+	for _, n := range l.Noise {
+		switch n.Kind {
+		case "decoy_rollout":
+			v = "decoy"
+		case "decoy_rollout_config":
+			v = "decoy+config"
+		default:
+			continue
+		}
+		if boutique.Adjacent(strings.TrimPrefix(n.Target, "deployment/"), l.TargetService) {
+			v += "+adjacent"
+		}
+	}
+	return v
+}
+
+// Variants is the display order of noise variants.
+var Variants = []string{"clean", "decoy", "decoy+adjacent", "decoy+config", "decoy+config+adjacent"}
 
 func citationValidity(inv Investigation) *float64 {
 	if len(inv.CitedIDs) == 0 {
@@ -180,6 +206,7 @@ type Summary struct {
 	PostmortemCostMean float64                     `json:"postmortem_cost_mean_usd,omitempty"`
 	WithPrecedents     int                         `json:"with_precedents,omitempty"` // investigations the Historian added precedents to
 	PerClass           map[label.FaultClass][3]int `json:"per_class"`                 // n, top1, top3
+	PerVariant         map[string][2]int           `json:"per_variant"`               // n, top1
 	Confusion          map[string]map[string]int   `json:"confusion"`                 // true class -> predicted class
 	Results            []Result                    `json:"results"`
 	GeneratedAt        time.Time                   `json:"generated_at"`
@@ -188,7 +215,7 @@ type Summary struct {
 // Summarize aggregates scored results.
 func Summarize(method string, split label.Split, rs []Result) Summary {
 	s := Summary{Method: method, Split: split, N: len(rs), Results: rs, GeneratedAt: time.Now().UTC(),
-		PerClass: map[label.FaultClass][3]int{}, Confusion: map[string]map[string]int{}}
+		PerClass: map[label.FaultClass][3]int{}, PerVariant: map[string][2]int{}, Confusion: map[string]map[string]int{}}
 	var ttfh, total []time.Duration
 	var cit, pmCit []float64
 	var top1, top3, svc1, mok, msafe, pmDrafted int
@@ -210,6 +237,12 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 			pc[2]++
 		}
 		s.PerClass[r.Class] = pc
+		pv := s.PerVariant[r.Variant]
+		pv[0]++
+		if r.Top1 {
+			pv[1]++
+		}
+		s.PerVariant[r.Variant] = pv
 		if r.ServiceRank == 1 {
 			svc1++
 		}
@@ -321,6 +354,12 @@ func (s Summary) Markdown() string {
 		fmt.Fprintf(&b, "| Postmortems: validated LLM drafts | %s of %d |\n", pct(s.PostmortemDrafted), s.Postmortems)
 		fmt.Fprintf(&b, "| Postmortem citation validity | %s |\n", pc)
 		fmt.Fprintf(&b, "| Postmortem cost (mean) | $%.4f |\n", s.PostmortemCostMean)
+	}
+	fmt.Fprintf(&b, "\n**By noise variant**\n\n| Variant | n | Top-1 |\n|---|---|---|\n")
+	for _, v := range Variants {
+		if pv, ok := s.PerVariant[v]; ok {
+			fmt.Fprintf(&b, "| %s | %d | %s |\n", v, pv[0], pct(float64(pv[1])/float64(pv[0])))
+		}
 	}
 	fmt.Fprintf(&b, "\n**Per class**\n\n| Class | n | Top-1 | Top-3 |\n|---|---|---|---|\n")
 	for _, c := range label.AllClasses {

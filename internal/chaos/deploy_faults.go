@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/akshajnad/lantern/internal/boutique"
 	"math/rand/v2"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -360,29 +360,8 @@ var DecoyTargets = []string{"adservice", "emailservice", "shippingservice", "pay
 // DecoyTargets so campaign 1 replays identically.
 var decoyPool = append(slices.Clone(DecoyTargets), "frontend", "checkoutservice", "recommendationservice", "cartservice")
 
-// calls is Online Boutique's static call graph (caller -> callees).
-var calls = map[string][]string{
-	"frontend":              {"productcatalogservice", "currencyservice", "cartservice", "checkoutservice", "shippingservice", "recommendationservice", "adservice"},
-	"checkoutservice":       {"productcatalogservice", "shippingservice", "paymentservice", "emailservice", "currencyservice", "cartservice"},
-	"recommendationservice": {"productcatalogservice"},
-	"cartservice":           {"redis-cart"},
-}
-
 // Neighbors returns svc's direct callers and callees, sorted.
-func Neighbors(svc string) []string {
-	set := map[string]bool{}
-	for _, c := range calls[svc] {
-		set[c] = true
-	}
-	for caller, cs := range calls {
-		if slices.Contains(cs, svc) {
-			set[caller] = true
-		}
-	}
-	out := keys(set)
-	sort.Strings(out)
-	return out
-}
+func Neighbors(svc string) []string { return boutique.Neighbors(svc) }
 
 // DecoyCandidates lists the services a decoy for target may roll: target's
 // neighbors when adjacent (symptoms show there anyway, so a deploy on them is

@@ -142,3 +142,18 @@ func TestDumpBaselineWithFake(t *testing.T) {
 		t.Fatalf("dump baseline plumbing broken: %+v cost=%v", r, inv.CostUSD)
 	}
 }
+
+func TestVariantOf(t *testing.T) {
+	cases := map[string]label.Label{
+		"clean":                 {TargetService: "checkoutservice"},
+		"decoy":                 {TargetService: "checkoutservice", Noise: []label.Noise{{Kind: "decoy_rollout", Target: "deployment/adservice"}}},
+		"decoy+adjacent":        {TargetService: "checkoutservice", Noise: []label.Noise{{Kind: "decoy_rollout", Target: "deployment/emailservice"}}},
+		"decoy+config":          {TargetService: "cartservice", Noise: []label.Noise{{Kind: "decoy_rollout_config", Target: "deployment/adservice"}}},
+		"decoy+config+adjacent": {TargetService: "cartservice", Noise: []label.Noise{{Kind: "decoy_rollout_config", Target: "deployment/frontend"}}},
+	}
+	for want, l := range cases {
+		if got := VariantOf(l); got != want {
+			t.Errorf("%+v: got %q want %q", l.Noise, got, want)
+		}
+	}
+}

@@ -74,6 +74,9 @@ var displayName = map[string]string{
 	"lantern-local":                "Lantern (Gemma, local)",
 	"lantern-none":                 "Lantern graph, no LLM",
 	"lantern-ranker-notopo-nocite": "Lantern, no topology/citations",
+	"lantern-ranker-historian":     "Lantern + Historian",
+	"lantern-ranker-timesfm":       "Lantern + TimesFM",
+	"lantern-ranker-historian-timesfm-scribe": "Lantern + Historian + TimesFM (+ Scribe)",
 }
 
 // column is a method's header, naming the model behind it so runs on
@@ -216,6 +219,44 @@ func Render(split string, labeled int, sums map[string]eval.Summary) string {
 			fmt.Fprintf(&b, " %d/%d |", pc[1], pc[0])
 		}
 		fmt.Fprintln(&b)
+	}
+	// Top-1 by noise variant: campaign 2's decoys are where methods should
+	// separate (ADR-025). Shown only once runs carry variants.
+	hasVariants := false
+	for _, m := range ms {
+		if len(sums[m].PerVariant) > 1 {
+			hasVariants = true
+		}
+	}
+	if hasVariants {
+		fmt.Fprint(&b, "\n**Top-1 by noise variant** (decoy = benign rollout before the fault; +config = it also changed config; +adjacent = on a direct caller/callee of the faulty service)\n\n| Variant | n |")
+		for _, m := range ms {
+			fmt.Fprintf(&b, " %s |", name(m))
+		}
+		fmt.Fprint(&b, "\n|---|---|")
+		for range ms {
+			fmt.Fprint(&b, "---|")
+		}
+		fmt.Fprintln(&b)
+		for _, v := range eval.Variants {
+			n := 0
+			for _, m := range ms {
+				n = max(n, sums[m].PerVariant[v][0])
+			}
+			if n == 0 {
+				continue
+			}
+			fmt.Fprintf(&b, "| %s | %d |", v, n)
+			for _, m := range ms {
+				pv := sums[m].PerVariant[v]
+				if pv[0] == 0 {
+					fmt.Fprint(&b, " — |")
+					continue
+				}
+				fmt.Fprintf(&b, " %d/%d |", pv[1], pv[0])
+			}
+			fmt.Fprintln(&b)
+		}
 	}
 	head := sums[ms[0]]
 	fmt.Fprintf(&b, "\n**Confusion matrix, %s** (rows: true class; columns: predicted top-1 class)\n\n", name(ms[0]))
