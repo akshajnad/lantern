@@ -2,6 +2,8 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 BIN := bin
 GO_PKGS := ./...
+# Fixture release (schema fixtures/v1). v1.1 = Phase 4's 111 scorable incidents.
+FIXTURES_TAG := fixtures-v1.1
 
 # Local secrets (OPENAI_API_KEY, GEMINI_API_KEY, GCP_PROJECT); gitignored.
 -include .env
@@ -44,11 +46,11 @@ record: build ## Record a campaign of N incidents into fixtures/v1 (resumable)
 	mkdir -p .cache/logs
 	caffeinate -dims $(BIN)/chaos campaign --count $(N) 2>&1 | tee -a .cache/logs/campaign.log
 
-fixtures: ## Download the recorded fixtures (GitHub release fixtures-v1) and check them against fixtures/v1.sha256
+fixtures: ## Download the recorded fixtures (GitHub release $(FIXTURES_TAG)) and check them against fixtures/v1.sha256
 	mkdir -p .cache/release
-	gh release download fixtures-v1 --repo akshajnad/lantern --dir .cache/release --clobber
-	cd .cache/release && shasum -a 256 -c fixtures-v1.tar.sha256
-	tar -xf .cache/release/fixtures-v1.tar -C fixtures
+	gh release download $(FIXTURES_TAG) --repo akshajnad/lantern --dir .cache/release --clobber
+	cd .cache/release && shasum -a 256 -c $(FIXTURES_TAG).tar.sha256
+	tar -xf .cache/release/$(FIXTURES_TAG).tar -C fixtures
 	cd fixtures && shasum -a 256 -c --quiet v1.sha256 && echo "fixtures/v1 OK"
 
 verify: build ## Verify every fixture against its label (Phase 1 acceptance)

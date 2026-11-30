@@ -47,7 +47,7 @@ func TestRenderAndSpliceAreStable(t *testing.T) {
 		"lantern-ranker": {Method: "lantern-ranker", Split: label.Dev, N: 2, Top1: 1, CitationOK: &cit, Fallbacks: 1},
 	}
 	block := Render("dev", 2, sums)
-	if !strings.Contains(block, "| Lantern | (b) rules only | Target |") {
+	if !strings.Contains(block, "| Lantern core | (b) rules only | Target |") {
 		t.Fatalf("columns out of order:\n%s", block)
 	}
 	if !strings.Contains(block, "| oom | 2 | — | 1/2 |") || !strings.Contains(block, "1 of 2") || !strings.Contains(block, "| n/a |") {
@@ -73,5 +73,31 @@ func TestEmptyRenderShowsNoNumbers(t *testing.T) {
 		if strings.HasPrefix(l, "| ") && !strings.HasPrefix(l, "| Metric") && !strings.Contains(l, "| — |") {
 			t.Fatalf("unmeasured table shows a value: %q", l)
 		}
+	}
+}
+
+func TestHeldOutBlockReportsItsUse(t *testing.T) {
+	if b := RenderHeldOut(38, 0, 0, nil); !strings.Contains(b, "hasn't been run yet") || strings.Contains(b, "%") {
+		t.Fatalf("unrun held-out block should show no numbers:\n%s", b)
+	}
+	sums := map[string]eval.Summary{
+		Final:   {Method: Final, Split: label.HeldOut, N: 2, Top1: 1},
+		"rules": {Method: "rules", Split: label.HeldOut, N: 2, Top1: 0.5},
+	}
+	b := RenderHeldOut(2, 2, 2, sums)
+	if !strings.HasPrefix(b, HeldBegin) || !strings.Contains(b, HeldEnd) || !strings.Contains(b, "exactly once") {
+		t.Fatalf("held-out block:\n%s", b)
+	}
+	// The final configuration heads the table and owns the confusion matrix.
+	if !strings.Contains(b, "| Metric | Lantern final (core + Historian + Scribe) | (b) rules only |") || !strings.Contains(b, "Confusion matrix, Lantern final") {
+		t.Fatalf("final config should come first:\n%s", b)
+	}
+	if b := RenderHeldOut(2, 3, 2, sums); !strings.Contains(b, "3 held-out runs were made over 2 methods") {
+		t.Fatalf("repeated runs must be disclosed:\n%s", b)
+	}
+	readme := "# x\n" + Begin + "\nd\n" + End + "\n" + HeldBegin + "\nold\n" + HeldEnd + "\n"
+	out, err := SpliceBlock(readme, HeldBegin, HeldEnd, b)
+	if err != nil || !strings.Contains(out, "\nd\n") || strings.Contains(out, "old") {
+		t.Fatalf("splice: %v\n%s", err, out)
 	}
 }

@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/akshajnad/lantern/internal/chaos/label"
 	"github.com/akshajnad/lantern/internal/report"
@@ -49,6 +51,11 @@ func runReadme(args []string) error {
 	if err != nil {
 		return err
 	}
+	if strings.Contains(next, report.HeldBegin) {
+		if next, err = spliceHeldOut(next, *reports); err != nil {
+			return err
+		}
+	}
 	if *check {
 		if next != string(cur) {
 			return fmt.Errorf("%s is out of date: run `make readme` (the results table is generated, never hand-edited)", *path)
@@ -61,4 +68,38 @@ func runReadme(args []string) error {
 	}
 	fmt.Fprintf(os.Stderr, "README updated from %d method(s) on %s (n=%d)\n", len(sums), *split, n)
 	return os.WriteFile(*path, []byte(next), 0o644)
+}
+
+// spliceHeldOut renders the held-out block: the newest complete run per
+// method on labels/heldout.jsonl, and how many held-out runs were ever made.
+func spliceHeldOut(readme, reports string) (string, error) {
+	n := 0
+	if ls, err := label.ReadFile("labels/heldout.jsonl"); err == nil {
+		for _, l := range ls {
+			if l.Impact == label.ImpactVerified {
+				n++
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	runs, methods := 0, map[string]bool{}
+	if b, err := os.ReadFile("eval/heldout_runs.jsonl"); err == nil {
+		for _, line := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+			var r struct {
+				Method string `json:"method"`
+			}
+			if line != "" && json.Unmarshal([]byte(line), &r) == nil {
+				runs++
+				methods[r.Method] = true
+			}
+		}
+	} else if !os.IsNotExist(err) {
+		return "", err
+	}
+	sums, err := report.Latest(reports, string(label.HeldOut), n)
+	if err != nil {
+		return "", err
+	}
+	return report.SpliceBlock(readme, report.HeldBegin, report.HeldEnd, report.RenderHeldOut(n, runs, len(methods), sums))
 }
