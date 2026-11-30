@@ -18,3 +18,4 @@ labels/smoke/
 /deploy/terraform/.terraform.lock.hcl.bak
 *.sa-key.json
 .venv/
+.metadata_never_index
