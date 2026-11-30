@@ -165,6 +165,9 @@ type RunOptions struct {
 	Decoy          bool // add a benign rollout of another service first
 	DecoyConfig    bool // the decoy also changes config (LOG_LEVEL=debug)
 	DecoyAdjacent  bool // the decoy rolls a direct caller/callee of the target
+	// DecoySettle bounds the wait for alerts a decoy's rollout causes (e.g.
+	// adservice's JVM warm-up) before the fault is injected.
+	DecoySettle time.Duration
 	LabelsDir      string
 	// FixturesDir, when set, records a replay fixture for each verified
 	// incident into FixturesDir/<incident_id>/.
@@ -176,7 +179,7 @@ type RunOptions struct {
 // DefaultRunOptions are tuned for ~9-10 minute incidents.
 func DefaultRunOptions() RunOptions {
 	return RunOptions{Quiet: 3 * time.Minute, VerifyTimeout: 5 * time.Minute, Hold: 3 * time.Minute,
-		RecoverTimeout: 8 * time.Minute, LabelsDir: "labels", PostWindow: 2 * time.Minute}
+		RecoverTimeout: 8 * time.Minute, LabelsDir: "labels", PostWindow: 2 * time.Minute, DecoySettle: 5 * time.Minute}
 }
 
 // Run injects one fault, proves impact, reverts, waits for recovery, and
@@ -245,7 +248,7 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 		// A decoy must be harmless: if its rollout tripped an alert (a blip on
 		// a service in the request path), wait it out so the fault's verify
 		// can't count the decoy's alert as impact.
-		if err := WaitSteady(ctx, env, 30*time.Second, 5*time.Minute); err != nil {
+		if err := WaitSteady(ctx, env, 30*time.Second, opt.DecoySettle); err != nil {
 			return l, errors.Join(fmt.Errorf("decoy didn't settle: %w", err), cleanup())
 		}
 	}

@@ -60,6 +60,7 @@ func runOpts(fs *flag.FlagSet) *chaos.RunOptions {
 	fs.BoolVar(&o.Decoy, "decoy", o.Decoy, "add a benign rollout of another service first")
 	fs.BoolVar(&o.DecoyConfig, "decoy-config", o.DecoyConfig, "the decoy also changes config (LOG_LEVEL=debug)")
 	fs.BoolVar(&o.DecoyAdjacent, "decoy-adjacent", o.DecoyAdjacent, "the decoy rolls a direct caller/callee of the target")
+	fs.DurationVar(&o.DecoySettle, "decoy-settle", o.DecoySettle, "max wait for alerts a decoy's rollout causes to clear before injecting")
 	fs.StringVar(&o.LabelsDir, "labels", o.LabelsDir, "directory for <split>.jsonl label files")
 	fs.StringVar(&o.FixturesDir, "fixtures", o.FixturesDir, "record a replay fixture per verified incident into this directory")
 	return &o
