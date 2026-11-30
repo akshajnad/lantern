@@ -61,6 +61,13 @@ func TestWriteRendersAValidDraft(t *testing.T) {
 	if strings.Join(pm.Cited, ",") != "ev:change:aaa,ev:log:bbb" {
 		t.Fatalf("cited %v", pm.Cited)
 	}
+	// The eval subtracts Took from the ranking's time, so it must be set.
+	if pm.Took <= 0 {
+		t.Fatalf("Took not recorded: %v", pm.Took)
+	}
+	if pm := Write(context.Background(), nil, result()); pm.Took <= 0 {
+		t.Fatalf("template path: Took not recorded: %v", pm.Took)
+	}
 }
 
 func TestDraftMustMatchTheRankingAndCiteRealEvidence(t *testing.T) {

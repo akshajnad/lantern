@@ -144,9 +144,9 @@ func Validate(d Draft, res graph.Result, known map[string]bool) error {
 }
 
 // Write drafts, validates (one retry with the reason), and renders.
-func Write(ctx context.Context, c *llm.Client, res graph.Result) Postmortem {
+func Write(ctx context.Context, c *llm.Client, res graph.Result) (out Postmortem) {
 	t0 := time.Now()
-	out := Postmortem{}
+	// Named result: the deferred assignment must land in the returned value.
 	defer func() { out.Took = time.Since(t0) }()
 	if len(res.Rank.Hypotheses) == 0 {
 		out.Fallback = "no ranked hypothesis"
