@@ -21,6 +21,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 3 && os.Args[1] == "fixtures" && os.Args[2] == "audit" {
+		if err := fixturesAudit(os.Args[3:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern fixtures audit:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "investigate" {
 		if err := runInvestigate(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "lantern investigate:", err)

@@ -323,3 +323,18 @@ Concurrent faults stay on the roadmap: they need multi-answer labels and scoring
 - cost
 
 A draft must name the ranked #1 as root cause and cite only existing evidence, otherwise it is retried once and then replaced by a deterministic template.
+
+## ADR-026: Host-contention audit for fixtures (2026-11-29)
+
+**Context.** The testbed shares a laptop. Three times now the host starved the kind VM during recording:
+- TimesFM tests on every core (seed 20000)
+- low-battery throttling, followed by a forced hibernate (seed 20009)
+- a game running alongside (seeds 20007–20008)
+
+Its fingerprint is probe timeouts on services the fault didn't touch.
+
+**Decision.** `lantern fixtures audit` flags an incident when, during its fault window, any probe *timeout* is recorded on a pod belonging to neither the target nor its decoy:
+- Crashes and refusals are not counted.
+- Components the fault class legitimately disturbs are not counted: CoreDNS for dns, faultgate for tls_expired and rate_limit, toxiproxy for dep_latency.
+
+Flagged incidents are re-recorded (same seed, so the same variant) before scoring. The rule was committed before it was run, and applies to every incident in both campaigns, including held-out ones.
