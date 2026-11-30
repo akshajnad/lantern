@@ -1,0 +1,50 @@
+### lantern-ranker-lite on heldout (n=38)
+
+| Metric | Measured |
+|---|---|
+| Top-1 (service + class) | 95% |
+| Top-3 (service + class) | 95% |
+| Top-1 service only | 95% |
+| Mitigation correct / safe | 95% / 97% |
+| Unsafe executions | 0 |
+| Evidence-citation validity | 100% |
+| Time to first hypothesis p50 / p95 | 945ms / 977ms |
+| Time to final ranking p50 / p95 | 4.312s / 8.369s |
+| Cost per investigation (mean) | $0.0004 |
+| LLM fell back to rules | 1 of 38 |
+
+**By noise variant**
+
+| Variant | n | Top-1 |
+|---|---|---|
+| clean | 13 | 100% |
+| decoy | 9 | 89% |
+| decoy+adjacent | 4 | 100% |
+| decoy+config | 2 | 100% |
+| decoy+config+adjacent | 10 | 90% |
+
+**Per class**
+
+| Class | n | Top-1 | Top-3 |
+|---|---|---|---|
+| bad_rollout | 7 | 100% | 100% |
+| oom | 6 | 100% | 100% |
+| cpu_throttle | 4 | 100% | 100% |
+| config_drift | 6 | 100% | 100% |
+| dep_latency | 5 | 60% | 60% |
+| dns | 4 | 100% | 100% |
+| tls_expired | 1 | 100% | 100% |
+| rate_limit | 5 | 100% | 100% |
+
+**Confusion matrix** (rows: true class, columns: predicted top-1 class)
+
+| true \ pred | rollout | oom | cpu | config | latency | dns | tls | ratelim | none |
+|---|---|---|---|---|---|---|---|---|---|
+| bad_rollout | 7 | · | · | · | · | · | · | · | · |
+| oom | · | 6 | · | · | · | · | · | · | · |
+| cpu_throttle | · | · | 4 | · | · | · | · | · | · |
+| config_drift | · | · | · | 6 | · | · | · | · | · |
+| dep_latency | 1 | · | · | · | 4 | · | · | · | · |
+| dns | · | · | · | · | · | 4 | · | · | · |
+| tls_expired | · | · | · | · | · | · | 1 | · | · |
+| rate_limit | · | · | · | · | · | · | · | 5 | · |
