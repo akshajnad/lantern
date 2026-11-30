@@ -20,6 +20,17 @@ type AdjudicateOptions struct {
 	RequireCitations bool
 	MaxFacts         int // facts shown to the model (default 45)
 	MaxCandidates    int // rules candidates shown (default 6)
+	// Precedents are similar resolved incidents from the Historian (empty =
+	// no historian; the prompt is then byte-identical to before).
+	Precedents []Precedent
+}
+
+// Precedent is a similar past incident recalled by the Historian.
+type Precedent struct {
+	Service    string           `json:"service"`
+	Class      label.FaultClass `json:"class"`
+	Similarity float64          `json:"similarity"`
+	Shared     []string         `json:"shared"` // most specific shared signals
 }
 
 // Adjudication is the LLM ranker's output plus its accounting.
@@ -117,6 +128,12 @@ func Prompt(fs signals.Facts, rules Result, services []string, opt AdjudicateOpt
 		}
 		fmt.Fprintf(&b, "%d. %s / %s score=%.2f: %s\n", i+1, h.Service, h.Class, h.Score, strings.Join(h.Reasons, "; "))
 	}
+	if len(opt.Precedents) > 0 {
+		b.WriteString("\nSIMILAR PAST INCIDENTS (memory of resolved incidents; similar symptoms can have different causes, so weigh them against FACTS and never cite them as evidence):\n")
+		for i, p := range opt.Precedents {
+			fmt.Fprintf(&b, "%d. similarity %.2f: root cause %s / %s; shared signals: %s\n", i+1, p.Similarity, p.Service, p.Class, strings.Join(p.Shared, ", "))
+		}
+	}
 	return b.String(), known
 }
 
@@ -155,18 +172,8 @@ func Validate(a llmAnswer, services []string, known map[string]bool, requireCita
 }
 
 func parseAnswer(text string) (llmAnswer, error) {
-	t := strings.TrimSpace(text)
-	t = strings.TrimPrefix(t, "```json")
-	t = strings.TrimPrefix(t, "```")
-	t = strings.TrimSuffix(t, "```")
-	if i := strings.Index(t, "{"); i > 0 {
-		t = t[i:] // tolerate a preamble (e.g. leaked thinking)
-	}
-	if j := strings.LastIndex(t, "}"); j >= 0 && j < len(t)-1 {
-		t = t[:j+1]
-	}
 	var a llmAnswer
-	err := json.Unmarshal([]byte(t), &a)
+	err := json.Unmarshal([]byte(llm.StripFences(text)), &a)
 	return a, err
 }
 

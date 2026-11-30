@@ -3,6 +3,7 @@ package rank
 import (
 	"context"
 	"fmt"
+	"github.com/akshajnad/lantern/internal/chaos/label"
 	"regexp"
 	"strings"
 	"sync/atomic"
@@ -119,5 +120,17 @@ func TestNoCitationAblationChangesThePrompt(t *testing.T) {
 	}
 	if strings.Contains(without, "MUST cite") || strings.Contains(without, `"evidence"`) {
 		t.Fatalf("ablation prompt still asks for citations:\n%s", without)
+	}
+}
+
+func TestPromptWithoutPrecedentsIsUnchanged(t *testing.T) {
+	fs := signals.Facts{Now: time.Unix(1000, 0), Facts: []signals.Fact{{Signal: "logs.error_burst", Service: "frontend", At: time.Unix(900, 0), Strength: 0.9, Detail: "x", Evidence: []string{"ev:log:1"}}}}
+	plain, _ := Prompt(fs, Result{}, []string{"frontend"}, AdjudicateOptions{})
+	with, _ := Prompt(fs, Result{}, []string{"frontend"}, AdjudicateOptions{Precedents: []Precedent{{Service: "cartservice", Class: label.OOMKill, Similarity: 0.7, Shared: []string{"metrics.restarts@cartservice"}}}})
+	if !strings.HasPrefix(with, plain) || !strings.Contains(with, "root cause cartservice / oom") {
+		t.Fatalf("precedents must only append a block:\n%s", with)
+	}
+	if strings.Contains(plain, "SIMILAR PAST") {
+		t.Fatal("no historian should leave the prompt (and its cache key) unchanged")
 	}
 }

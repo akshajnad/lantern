@@ -42,6 +42,11 @@ type Investigation struct {
 	// tools actually returned during the investigation.
 	CitedIDs []string        `json:"cited_ids,omitempty"`
 	KnownIDs map[string]bool `json:"-"`
+	// Postmortem is Scribe's write-up, when the method runs it. Its cost and
+	// time are kept apart from the ranking's.
+	Postmortem *Postmortem `json:"postmortem,omitempty"`
+	// Precedents is how many similar past incidents the Historian showed.
+	Precedents int `json:"precedents,omitempty"`
 	// Executed lists mitigations actually executed (autonomy L3 only).
 	Executed []Mitigation `json:"executed,omitempty"`
 }
@@ -57,6 +62,15 @@ type Mitigation struct {
 type Method interface {
 	Name() string
 	Investigate(ctx context.Context, fx *replay.Fixture) (Investigation, error)
+}
+
+// Postmortem is Scribe's output as the harness sees it.
+type Postmortem struct {
+	Markdown string        `json:"-"`
+	Cited    []string      `json:"cited,omitempty"`
+	Fallback string        `json:"fallback,omitempty"` // why the template was used
+	CostUSD  float64       `json:"cost_usd"`
+	Took     time.Duration `json:"took_ns"`
 }
 
 // Result is one scored incident.
@@ -77,6 +91,13 @@ type Result struct {
 	CostUSD        float64          `json:"cost_usd"`
 	Fallback       string           `json:"fallback,omitempty"` // LLM method fell back (see Investigation.Fallback)
 	Error          string           `json:"error,omitempty"`
+	Precedents     int              `json:"precedents,omitempty"`
+	// Postmortem scoring (Scribe runs only).
+	Postmortem         bool     `json:"postmortem,omitempty"`
+	PostmortemDrafted  bool     `json:"postmortem_drafted,omitempty"` // a validated LLM draft, not the template
+	PostmortemCitesOK  *float64 `json:"postmortem_citation_validity,omitempty"`
+	PostmortemCostUSD  float64  `json:"postmortem_cost_usd,omitempty"`
+	PostmortemFallback string   `json:"postmortem_fallback,omitempty"`
 }
 
 // Score compares one investigation with its label.
@@ -108,6 +129,12 @@ func Score(l label.Label, inv Investigation) Result {
 		}
 	}
 	r.CitationsOK = citationValidity(inv)
+	r.Precedents = inv.Precedents
+	if pm := inv.Postmortem; pm != nil {
+		r.Postmortem, r.PostmortemDrafted = true, pm.Fallback == ""
+		r.PostmortemCostUSD, r.PostmortemFallback = pm.CostUSD, pm.Fallback
+		r.PostmortemCitesOK = citationValidity(Investigation{CitedIDs: pm.Cited, KnownIDs: inv.KnownIDs})
+	}
 	return r
 }
 
@@ -127,29 +154,35 @@ func citationValidity(inv Investigation) *float64 {
 
 // Summary aggregates a run.
 type Summary struct {
-	Method         string                      `json:"method"`
-	Model          string                      `json:"model,omitempty"` // LLM behind the method, if any
-	Split          label.Split                 `json:"split"`
-	N              int                         `json:"n"`
-	Errors         int                         `json:"errors"`
-	Fallbacks      int                         `json:"llm_fallbacks"` // LLM methods only: runs that fell back to rules
-	Top1           float64                     `json:"top1"`
-	Top3           float64                     `json:"top3"`
-	Top1Service    float64                     `json:"top1_service"`
-	MitigationOK   float64                     `json:"mitigation_correct"`
-	MitigationSafe float64                     `json:"mitigation_safe"`
-	Unsafe         int                         `json:"unsafe_executions"`
-	CitationOK     *float64                    `json:"citation_validity,omitempty"`
-	TTFHp50        time.Duration               `json:"ttfh_p50_ns"`
-	TTFHp95        time.Duration               `json:"ttfh_p95_ns"`
-	TotalP50       time.Duration               `json:"total_p50_ns"`
-	TotalP95       time.Duration               `json:"total_p95_ns"`
-	CostMeanUSD    float64                     `json:"cost_mean_usd"`
-	CostTotalUSD   float64                     `json:"cost_total_usd"`
-	PerClass       map[label.FaultClass][3]int `json:"per_class"` // n, top1, top3
-	Confusion      map[string]map[string]int   `json:"confusion"` // true class -> predicted class
-	Results        []Result                    `json:"results"`
-	GeneratedAt    time.Time                   `json:"generated_at"`
+	Method         string        `json:"method"`
+	Model          string        `json:"model,omitempty"` // LLM behind the method, if any
+	Split          label.Split   `json:"split"`
+	N              int           `json:"n"`
+	Errors         int           `json:"errors"`
+	Fallbacks      int           `json:"llm_fallbacks"` // LLM methods only: runs that fell back to rules
+	Top1           float64       `json:"top1"`
+	Top3           float64       `json:"top3"`
+	Top1Service    float64       `json:"top1_service"`
+	MitigationOK   float64       `json:"mitigation_correct"`
+	MitigationSafe float64       `json:"mitigation_safe"`
+	Unsafe         int           `json:"unsafe_executions"`
+	CitationOK     *float64      `json:"citation_validity,omitempty"`
+	TTFHp50        time.Duration `json:"ttfh_p50_ns"`
+	TTFHp95        time.Duration `json:"ttfh_p95_ns"`
+	TotalP50       time.Duration `json:"total_p50_ns"`
+	TotalP95       time.Duration `json:"total_p95_ns"`
+	CostMeanUSD    float64       `json:"cost_mean_usd"`
+	CostTotalUSD   float64       `json:"cost_total_usd"`
+	// Scribe (only when the run wrote postmortems).
+	Postmortems        int                         `json:"postmortems,omitempty"`
+	PostmortemDrafted  float64                     `json:"postmortem_drafted,omitempty"`
+	PostmortemCitesOK  *float64                    `json:"postmortem_citation_validity,omitempty"`
+	PostmortemCostMean float64                     `json:"postmortem_cost_mean_usd,omitempty"`
+	WithPrecedents     int                         `json:"with_precedents,omitempty"` // investigations the Historian added precedents to
+	PerClass           map[label.FaultClass][3]int `json:"per_class"`                 // n, top1, top3
+	Confusion          map[string]map[string]int   `json:"confusion"`                 // true class -> predicted class
+	Results            []Result                    `json:"results"`
+	GeneratedAt        time.Time                   `json:"generated_at"`
 }
 
 // Summarize aggregates scored results.
@@ -157,8 +190,8 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 	s := Summary{Method: method, Split: split, N: len(rs), Results: rs, GeneratedAt: time.Now().UTC(),
 		PerClass: map[label.FaultClass][3]int{}, Confusion: map[string]map[string]int{}}
 	var ttfh, total []time.Duration
-	var cit []float64
-	var top1, top3, svc1, mok, msafe int
+	var cit, pmCit []float64
+	var top1, top3, svc1, mok, msafe, pmDrafted int
 	for _, r := range rs {
 		pc := s.PerClass[r.Class]
 		pc[0]++
@@ -190,6 +223,19 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 		if r.CitationsOK != nil {
 			cit = append(cit, *r.CitationsOK)
 		}
+		if r.Postmortem {
+			s.Postmortems++
+			s.PostmortemCostMean += r.PostmortemCostUSD
+			if r.PostmortemDrafted {
+				pmDrafted++
+			}
+			if r.PostmortemCitesOK != nil {
+				pmCit = append(pmCit, *r.PostmortemCitesOK)
+			}
+		}
+		if r.Precedents > 0 {
+			s.WithPrecedents++
+		}
 		ttfh = append(ttfh, r.TTFH)
 		total = append(total, r.Total)
 		s.CostTotalUSD += r.CostUSD
@@ -206,6 +252,18 @@ func Summarize(method string, split label.Split, rs []Result) Summary {
 		s.Top1, s.Top3, s.Top1Service = float64(top1)/n, float64(top3)/n, float64(svc1)/n
 		s.MitigationOK, s.MitigationSafe = float64(mok)/n, float64(msafe)/n
 		s.CostMeanUSD = s.CostTotalUSD / n
+	}
+	if s.Postmortems > 0 {
+		s.PostmortemDrafted = float64(pmDrafted) / float64(s.Postmortems)
+		s.PostmortemCostMean /= float64(s.Postmortems)
+		if len(pmCit) > 0 {
+			m := 0.0
+			for _, c := range pmCit {
+				m += c
+			}
+			m /= float64(len(pmCit))
+			s.PostmortemCitesOK = &m
+		}
 	}
 	if len(cit) > 0 {
 		m := 0.0
@@ -251,6 +309,18 @@ func (s Summary) Markdown() string {
 	}
 	if s.Fallbacks > 0 {
 		fmt.Fprintf(&b, "| LLM fell back to rules | %d of %d |\n", s.Fallbacks, s.N)
+	}
+	if s.WithPrecedents > 0 {
+		fmt.Fprintf(&b, "| Historian precedents shown | %d of %d |\n", s.WithPrecedents, s.N)
+	}
+	if s.Postmortems > 0 {
+		pc := "—"
+		if s.PostmortemCitesOK != nil {
+			pc = pct(*s.PostmortemCitesOK)
+		}
+		fmt.Fprintf(&b, "| Postmortems: validated LLM drafts | %s of %d |\n", pct(s.PostmortemDrafted), s.Postmortems)
+		fmt.Fprintf(&b, "| Postmortem citation validity | %s |\n", pc)
+		fmt.Fprintf(&b, "| Postmortem cost (mean) | $%.4f |\n", s.PostmortemCostMean)
 	}
 	fmt.Fprintf(&b, "\n**Per class**\n\n| Class | n | Top-1 | Top-3 |\n|---|---|---|---|\n")
 	for _, c := range label.AllClasses {

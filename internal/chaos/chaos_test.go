@@ -133,3 +133,28 @@ func TestPlanVariantForPlansParamsForThatTarget(t *testing.T) {
 		t.Fatal("unknown target accepted")
 	}
 }
+
+func TestDecoyCandidates(t *testing.T) {
+	adj := DecoyCandidates("checkoutservice", true)
+	if len(adj) == 0 || slices.Contains(adj, "checkoutservice") {
+		t.Fatalf("adjacent decoys for checkoutservice: %v", adj)
+	}
+	for _, d := range adj {
+		if !slices.Contains(Neighbors("checkoutservice"), d) || !slices.Contains(decoyPool, d) {
+			t.Fatalf("%s is not a rollable neighbor of checkoutservice", d)
+		}
+	}
+	// redis-cart's only neighbor (cartservice) is rollable.
+	if got := DecoyCandidates("redis-cart", true); !slices.Equal(got, []string{"cartservice"}) {
+		t.Fatalf("redis-cart adjacent decoys: %v", got)
+	}
+	// Non-adjacent decoys never include the target or services outside DecoyTargets.
+	for _, d := range DecoyCandidates("currencyservice", false) {
+		if d == "currencyservice" || !slices.Contains(DecoyTargets, d) {
+			t.Fatalf("plain decoy %s", d)
+		}
+	}
+	if !slices.Equal(Neighbors("productcatalogservice"), []string{"checkoutservice", "frontend", "recommendationservice"}) {
+		t.Fatalf("productcatalogservice neighbors: %v", Neighbors("productcatalogservice"))
+	}
+}

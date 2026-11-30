@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand/v2"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -353,14 +355,83 @@ func (cpuThrottle) Revert(ctx context.Context, env *Env, h Handle) error {
 // DecoyTargets are services whose v0.10.8 rollout is harmless.
 var DecoyTargets = []string{"adservice", "emailservice", "shippingservice", "paymentservice", "currencyservice", "productcatalogservice"}
 
-// DecoyRollout bumps a service to the identical v0.10.8 image.
-func DecoyRollout(ctx context.Context, env *Env, svc string) (deployUndo, error) {
+// decoyPool is every service a decoy may roll (each has a same-binary
+// v0.10.8 image). Adjacent decoys draw from it; plain decoys keep using
+// DecoyTargets so campaign 1 replays identically.
+var decoyPool = append(slices.Clone(DecoyTargets), "frontend", "checkoutservice", "recommendationservice", "cartservice")
+
+// calls is Online Boutique's static call graph (caller -> callees).
+var calls = map[string][]string{
+	"frontend":              {"productcatalogservice", "currencyservice", "cartservice", "checkoutservice", "shippingservice", "recommendationservice", "adservice"},
+	"checkoutservice":       {"productcatalogservice", "shippingservice", "paymentservice", "emailservice", "currencyservice", "cartservice"},
+	"recommendationservice": {"productcatalogservice"},
+	"cartservice":           {"redis-cart"},
+}
+
+// Neighbors returns svc's direct callers and callees, sorted.
+func Neighbors(svc string) []string {
+	set := map[string]bool{}
+	for _, c := range calls[svc] {
+		set[c] = true
+	}
+	for caller, cs := range calls {
+		if slices.Contains(cs, svc) {
+			set[caller] = true
+		}
+	}
+	out := keys(set)
+	sort.Strings(out)
+	return out
+}
+
+// DecoyCandidates lists the services a decoy for target may roll: target's
+// neighbors when adjacent (symptoms show there anyway, so a deploy on them is
+// the strongest confounder), else the unrelated DecoyTargets.
+func DecoyCandidates(target string, adjacent bool) []string {
+	if adjacent {
+		var out []string
+		for _, n := range Neighbors(target) {
+			if slices.Contains(decoyPool, n) {
+				out = append(out, n)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(DecoyTargets), func(s string) bool { return s == target })
+}
+
+// DecoyLogLevel is the benign config edit a config decoy ships with: a new
+// version plus a config change, the same shape as a bad rollout.
+const DecoyLogLevel = "debug"
+
+// DecoyRollout bumps a service to the identical v0.10.8 image; withConfig
+// also sets LOG_LEVEL=debug.
+func DecoyRollout(ctx context.Context, env *Env, svc string, withConfig bool) (deployUndo, error) {
 	u, err := mutateDeployment(ctx, env, svc, "kubectl-client-side-apply", fmt.Sprintf("deploy %s %s", svc, decoyTag),
-		func(c *corev1.Container) error { c.Image = withTag(c.Image, decoyTag); return nil })
+		func(c *corev1.Container) error {
+			c.Image = withTag(c.Image, decoyTag)
+			if withConfig {
+				upsertEnv(c, "LOG_LEVEL", DecoyLogLevel)
+			}
+			return nil
+		})
 	if err != nil {
 		return u, err
 	}
 	return u, WaitRollout(ctx, env, svc, 4*time.Minute)
+}
+
+// upsertEnv sets name=value, adding the variable if the container lacks it.
+func upsertEnv(c *corev1.Container, name, value string) {
+	for i := range c.Env {
+		if c.Env[i].Name == name {
+			c.Env[i].Value, c.Env[i].ValueFrom = value, nil
+			return
+		}
+	}
+	c.Env = append(c.Env, corev1.EnvVar{Name: name, Value: value})
 }
 
 // UndoDecoy rolls a decoy back to the original image.

@@ -3,6 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/akshajnad/lantern/internal/historian"
+	"github.com/akshajnad/lantern/internal/rank"
+	"github.com/akshajnad/lantern/internal/scribe"
+	"github.com/akshajnad/lantern/internal/signals"
 	"os"
 	"path/filepath"
 
@@ -27,6 +31,8 @@ type graphMethod struct {
 	noTopo   bool
 	noCite   bool
 	auditDir string
+	hist     *historian.Index // nil = no Historian
+	scribe   *llm.Client      // nil = no postmortem
 }
 
 func (m graphMethod) Name() string { return m.name }
@@ -44,8 +50,27 @@ func (m graphMethod) Investigate(ctx context.Context, fx *replay.Fixture) (eval.
 	if m.auditDir != "" {
 		auditPath = filepath.Join(m.auditDir, fx.Manifest.IncidentID+".audit.jsonl")
 	}
-	res, seen, err := investigateOver(ctx, replaybackend.Frozen(fx), graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}, auditPath)
-	return toInvestigation(res, seen), err
+	cfg := graph.Config{Ranker: m.ranker, Autonomy: m.autonomy, NoTopology: m.noTopo, NoCitationPolicy: m.noCite}
+	if m.hist != nil {
+		id := fx.Manifest.IncidentID // leave-one-out: never recall the incident itself
+		cfg.Recall = func(fs signals.Facts) []rank.Precedent { return m.hist.Recall(fs, id, 3) }
+	}
+	res, seen, err := investigateOver(ctx, replaybackend.Frozen(fx), cfg, auditPath)
+	inv := toInvestigation(res, seen)
+	if err == nil && m.scribe != nil {
+		inv.Postmortem = writePostmortem(ctx, m.scribe, res)
+	}
+	return inv, err
+}
+
+// writePostmortem runs Scribe and converts its output for the harness.
+func writePostmortem(ctx context.Context, c *llm.Client, res graph.Result) *eval.Postmortem {
+	pm := scribe.Write(ctx, c, res)
+	out := &eval.Postmortem{Markdown: pm.Markdown, Cited: pm.Cited, Fallback: pm.Fallback, Took: pm.Took}
+	for _, u := range pm.Usage {
+		out.CostUSD += u.CostUSD
+	}
+	return out
 }
 
 // investigateOver runs the graph against any backend through an in-process
@@ -81,7 +106,7 @@ func investigateOver(ctx context.Context, b obs.Backend, cfg graph.Config, audit
 }
 
 func toInvestigation(res graph.Result, seen map[string]bool) eval.Investigation {
-	inv := eval.Investigation{Hypotheses: res.Rank.Hypotheses, RuledOut: res.Rank.RuledOut, TimeToFirstHypothesis: res.FirstHypAt, KnownIDs: seen}
+	inv := eval.Investigation{Hypotheses: res.Rank.Hypotheses, RuledOut: res.Rank.RuledOut, TimeToFirstHypothesis: res.FirstHypAt, KnownIDs: seen, Precedents: len(res.Precedents)}
 	if res.Adjudication != nil {
 		inv.CitedIDs = res.Adjudication.Cited
 		inv.Fallback = res.Adjudication.Fallback

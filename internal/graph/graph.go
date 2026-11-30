@@ -58,6 +58,9 @@ type Config struct {
 	// LLMBudget caps the ranker's adjudication (default 2m, and always at
 	// least 20s inside Timeout so mitigation still runs).
 	LLMBudget time.Duration
+	// Recall returns similar past incidents for the ranker's prompt (the
+	// Historian; nil = off). It must exclude the incident being investigated.
+	Recall func(signals.Facts) []rank.Precedent
 }
 
 // Mitigation is a proposed action with a dry-run rendering.
@@ -84,6 +87,7 @@ type Result struct {
 	Facts        signals.Facts      `json:"facts"`
 	Rank         rank.Result        `json:"rank"`
 	Adjudication *rank.Adjudication `json:"adjudication,omitempty"`
+	Precedents   []rank.Precedent   `json:"precedents,omitempty"`
 	Mitigation   *Mitigation        `json:"mitigation,omitempty"`
 	FirstHypAt   time.Duration      `json:"first_hypothesis_after_ns"`
 	Steps        []Step             `json:"steps"`
@@ -241,11 +245,15 @@ func (r *run) build() (agent.Agent, error) {
 			// The LLM gets its own deadline inside the graph's, so a slow or
 			// overloaded model degrades to the rules ranking instead of
 			// failing the whole investigation.
+			opts := rank.AdjudicateOptions{RequireCitations: !r.cfg.NoCitationPolicy}
+			if r.cfg.Recall != nil {
+				opts.Precedents = r.cfg.Recall(fs)
+			}
 			actx, acancel := context.WithTimeout(ctx, r.cfg.LLMBudget)
-			adj := rank.Adjudicate(actx, r.cfg.Ranker, fs, res, svcs, rank.AdjudicateOptions{RequireCitations: !r.cfg.NoCitationPolicy})
+			adj := rank.Adjudicate(actx, r.cfg.Ranker, fs, res, svcs, opts)
 			acancel()
 			r.mu.Lock()
-			r.res.Adjudication, r.res.Rank = &adj, adj.Result
+			r.res.Adjudication, r.res.Rank, r.res.Precedents = &adj, adj.Result, opts.Precedents
 			r.mu.Unlock()
 		}
 		return "ranked", nil

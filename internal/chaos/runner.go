@@ -8,7 +8,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -163,7 +162,9 @@ type RunOptions struct {
 	VerifyTimeout  time.Duration // how long to wait for an alert to fire
 	Hold           time.Duration // fault stays on this long after the first alert
 	RecoverTimeout time.Duration
-	Decoy          bool // add a benign rollout of an unrelated service first
+	Decoy          bool // add a benign rollout of another service first
+	DecoyConfig    bool // the decoy also changes config (LOG_LEVEL=debug)
+	DecoyAdjacent  bool // the decoy rolls a direct caller/callee of the target
 	LabelsDir      string
 	// FixturesDir, when set, records a replay fixture for each verified
 	// incident into FixturesDir/<incident_id>/.
@@ -222,10 +223,9 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 
 	if opt.Decoy {
 		rng := rand.New(rand.NewPCG(uint64(v.Seed), 0xdec0))
-		cands := slices.DeleteFunc(slices.Clone(DecoyTargets), func(s string) bool { return s == v.Target })
-		d := pick(rng, cands)
-		env.Log("[%s] decoy rollout of %s", l.IncidentID, d)
-		u, err := DecoyRollout(ctx, env, d)
+		d := pick(rng, DecoyCandidates(v.Target, opt.DecoyAdjacent))
+		env.Log("[%s] decoy rollout of %s (config=%v adjacent=%v)", l.IncidentID, d, opt.DecoyConfig, opt.DecoyAdjacent)
+		u, err := DecoyRollout(ctx, env, d, opt.DecoyConfig)
 		state.Decoys = append(state.Decoys, u)
 		if serr := saveState(state); serr != nil {
 			return l, serr
@@ -233,10 +233,20 @@ func Run(ctx context.Context, env *Env, v Variant, opt RunOptions) (label.Label,
 		if err != nil {
 			return l, errors.Join(err, cleanup())
 		}
-		l.Noise = append(l.Noise, label.Noise{Kind: "decoy_rollout", Target: "deployment/" + d, At: time.Now().UTC()})
+		kind := "decoy_rollout"
+		if opt.DecoyConfig {
+			kind = "decoy_rollout_config"
+		}
+		l.Noise = append(l.Noise, label.Noise{Kind: kind, Target: "deployment/" + d, At: time.Now().UTC()})
 		// Let the decoy settle so it precedes the fault like a real deploy would.
 		if err := sleep(ctx, 45*time.Second); err != nil {
 			return l, errors.Join(err, cleanup())
+		}
+		// A decoy must be harmless: if its rollout tripped an alert (a blip on
+		// a service in the request path), wait it out so the fault's verify
+		// can't count the decoy's alert as impact.
+		if err := WaitSteady(ctx, env, 30*time.Second, 5*time.Minute); err != nil {
+			return l, errors.Join(fmt.Errorf("decoy didn't settle: %w", err), cleanup())
 		}
 	}
 

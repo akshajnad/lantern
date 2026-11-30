@@ -24,6 +24,8 @@ func runEval(args []string) error {
 	autonomy := fs.Int("autonomy", 1, "autonomy level 0-3 for the lantern method")
 	noTopo := fs.Bool("no-topology", false, "ablation: drop caller->callee knowledge")
 	noCite := fs.Bool("no-citations", false, "ablation: don't require evidence citations")
+	withHist := fs.Bool("historian", false, "lantern: show the ranker similar past dev incidents (leave-one-out on dev)")
+	withScribe := fs.Bool("scribe", false, "lantern: write a postmortem per incident with the summarizer role")
 	fixtures := fs.String("fixtures", "", "fixture root (default fixtures/v1, or fixtures/ci for --split ci)")
 	labels := fs.String("labels", "", "label file (default labels/<split>.jsonl)")
 	outRoot := fs.String("out", "eval/reports", "report root")
@@ -52,7 +54,27 @@ func runEval(args []string) error {
 		if *noCite {
 			name += "-nocite"
 		}
-		m = graphMethod{name: name, ranker: rk, autonomy: graph.Autonomy(*autonomy), noTopo: *noTopo, noCite: *noCite}
+		gm := graphMethod{name: name, ranker: rk, autonomy: graph.Autonomy(*autonomy), noTopo: *noTopo, noCite: *noCite}
+		if *withHist {
+			fr := *fixtures
+			if fr == "" {
+				fr = "fixtures/v1"
+			}
+			ix, err := buildHistorian(context.Background(), fr, ".cache/historian")
+			if err != nil {
+				return err
+			}
+			fmt.Fprintf(os.Stderr, "historian: %d dev incidents in memory\n", ix.Len())
+			gm.hist = ix
+			gm.name += "-historian"
+		}
+		if *withScribe {
+			if gm.scribe, err = newRanker(context.Background(), "summarizer"); err != nil {
+				return err
+			}
+			gm.name += "-scribe"
+		}
+		m = gm
 	case "dump":
 		r := *role
 		if r == "none" {
@@ -105,6 +127,11 @@ func runEval(args []string) error {
 		t0 := time.Now()
 		inv, err := m.Investigate(ctx, fx)
 		inv.Total = time.Since(t0) + inv.ReplayedLLM
+		if inv.Postmortem != nil {
+			inv.Total -= inv.Postmortem.Took // the ranking's time, not the write-up's
+			_ = os.MkdirAll(filepath.Join(out, "postmortems"), 0o755)
+			_ = os.WriteFile(filepath.Join(out, "postmortems", l.IncidentID+".md"), []byte(inv.Postmortem.Markdown), 0o644)
+		}
 		r := eval.Score(l, inv)
 		if err != nil {
 			r.Error = err.Error()

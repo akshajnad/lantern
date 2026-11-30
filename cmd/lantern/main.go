@@ -4,6 +4,7 @@
 //	lantern eval --split dev --method rules|dump|lantern [--model ranker]
 //	lantern investigate --incident <id> [--model ranker]
 //	lantern readme [--split dev] [--check]
+//	lantern historian   (leave-one-out recall on dev: how often memory alone is right)
 //	lantern serve
 package main
 
@@ -41,6 +42,13 @@ func main() {
 		}
 		return
 	}
+	if len(os.Args) >= 2 && os.Args[1] == "historian" {
+		if err := runHistorian(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "lantern historian:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) >= 2 && os.Args[1] == "readme" {
 		if err := runReadme(os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "lantern readme:", err)
@@ -48,6 +56,6 @@ func main() {
 		}
 		return
 	}
-	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules|lantern]\n  lantern investigate --incident <id> [--mode replay] [--model none|ranker|local]\n  lantern readme [--split dev] [--check]\n  lantern serve   (Cloud Run: Eventarc alerts -> investigation -> BigQuery)")
+	fmt.Fprintln(os.Stderr, "usage:\n  lantern fixtures verify [--labels path] <fixtures-dir>\n  lantern eval --split dev|heldout|ci [--method rules|lantern]\n  lantern investigate --incident <id> [--mode replay] [--model none|ranker|local]\n  lantern readme [--split dev] [--check]\n  lantern historian [--fixtures fixtures/v1]\n  lantern serve   (Cloud Run: Eventarc alerts -> investigation -> BigQuery)")
 	os.Exit(2)
 }

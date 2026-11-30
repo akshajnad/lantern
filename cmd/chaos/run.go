@@ -57,7 +57,9 @@ func runOpts(fs *flag.FlagSet) *chaos.RunOptions {
 	fs.DurationVar(&o.VerifyTimeout, "verify-timeout", o.VerifyTimeout, "max wait for an alert")
 	fs.DurationVar(&o.Hold, "hold", o.Hold, "how long the fault stays after the first alert")
 	fs.DurationVar(&o.RecoverTimeout, "recover-timeout", o.RecoverTimeout, "max wait for recovery")
-	fs.BoolVar(&o.Decoy, "decoy", o.Decoy, "add a benign rollout of an unrelated service first")
+	fs.BoolVar(&o.Decoy, "decoy", o.Decoy, "add a benign rollout of another service first")
+	fs.BoolVar(&o.DecoyConfig, "decoy-config", o.DecoyConfig, "the decoy also changes config (LOG_LEVEL=debug)")
+	fs.BoolVar(&o.DecoyAdjacent, "decoy-adjacent", o.DecoyAdjacent, "the decoy rolls a direct caller/callee of the target")
 	fs.StringVar(&o.LabelsDir, "labels", o.LabelsDir, "directory for <split>.jsonl label files")
 	fs.StringVar(&o.FixturesDir, "fixtures", o.FixturesDir, "record a replay fixture per verified incident into this directory")
 	return &o
@@ -173,6 +175,10 @@ func runGate(ctx context.Context, _ []string) error {
 	return nil
 }
 
+// frac maps a seed to [0,1) deterministically; each knob uses its own
+// multiplier so the knobs are independent.
+func frac(seed int64, mul uint64) float64 { return float64(uint64(seed)*mul%1000) / 1000 }
+
 // chaos campaign: record N labelled incidents, round-robin over classes with
 // deterministic seeds. Resumable: seeds already labelled are skipped.
 func runCampaign(ctx context.Context, args []string) error {
@@ -180,6 +186,8 @@ func runCampaign(ctx context.Context, args []string) error {
 	count := fs.Int("count", 60, "number of incidents (seeds base..base+count-1)")
 	base := fs.Int64("seed-base", 10000, "first variant seed")
 	decoyRate := fs.Float64("decoy-rate", 0.4, "fraction of incidents preceded by a decoy rollout")
+	decoyConfigRate := fs.Float64("decoy-config-rate", 0, "fraction of decoys that also change config (LOG_LEVEL=debug)")
+	decoyAdjacentRate := fs.Float64("decoy-adjacent-rate", 0, "fraction of decoys on a direct caller/callee of the target")
 	o := runOpts(fs)
 	o.FixturesDir = "fixtures/v1"
 	if err := fs.Parse(args); err != nil {
@@ -216,8 +224,11 @@ func runCampaign(ctx context.Context, args []string) error {
 			return err
 		}
 		opt := *o
-		opt.Decoy = float64(uint64(seed*2654435761)%1000)/1000 < *decoyRate
-		logf("campaign %d/%d seed=%d %s on %s decoy=%v (elapsed %s)", k+1, *count, seed, v.Class, v.Target, opt.Decoy, time.Since(started).Round(time.Minute))
+		opt.Decoy = frac(seed, 2654435761) < *decoyRate
+		opt.DecoyConfig = opt.Decoy && frac(seed, 2246822519) < *decoyConfigRate
+		opt.DecoyAdjacent = opt.Decoy && frac(seed, 3266489917) < *decoyAdjacentRate
+		logf("campaign %d/%d seed=%d %s on %s decoy=%v config=%v adjacent=%v (elapsed %s)", k+1, *count, seed, v.Class, v.Target,
+			opt.Decoy, opt.DecoyConfig, opt.DecoyAdjacent, time.Since(started).Round(time.Minute))
 		l, err := chaos.Run(ctx, e, v, opt)
 		if err != nil {
 			failed++
