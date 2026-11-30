@@ -9,7 +9,7 @@ FIXTURES_TAG := fixtures-v1.1
 -include .env
 export GEMINI_API_KEY OPENAI_API_KEY GCP_PROJECT
 
-.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-wif cloud-export-on cloud-export-off fixtures
+.PHONY: help up down down-vm status forward build test lint chaos-smoke record verify revert eval readme demo cloud-plan cloud-apply cloud-image cloud-secret cloud-destroy cloud-wif cloud-export-on cloud-export-off fixtures site
 
 help: ## Show targets
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-14s\033[0m %s\n",$$1,$$2}'
@@ -63,6 +63,9 @@ SPLIT ?= dev
 METHOD ?= rules
 eval: build ## Score investigations against ground truth (SPLIT=dev|heldout|ci, METHOD=rules)
 	$(BIN)/lantern eval --split $(SPLIT) --method $(METHOD)
+
+site: build ## Generate the investigation viewer into site/ and serve it on http://127.0.0.1:8088
+	bin/lantern site --out site --serve 127.0.0.1:8088
 
 readme: build ## Regenerate the README results tables from eval/reports
 	$(BIN)/lantern readme --split dev

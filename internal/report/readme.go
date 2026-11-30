@@ -32,28 +32,48 @@ const Final = "lantern-ranker-historian-scribe"
 // Latest returns, per method, the newest run on split that covered exactly
 // n incidents (partial and interrupted runs are ignored).
 func Latest(root, split string, n int) (map[string]eval.Summary, error) {
+	sums, _, err := LatestRuns(root, split, n)
+	return sums, err
+}
+
+// LatestRuns is Latest plus each chosen run's directory (for its runs.jsonl
+// and postmortems), so other views use exactly the runs the README shows.
+func LatestRuns(root, split string, n int) (map[string]eval.Summary, map[string]string, error) {
 	paths, err := filepath.Glob(filepath.Join(root, "*", "results.json"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := map[string]eval.Summary{}
+	out, dirs := map[string]eval.Summary{}, map[string]string{}
 	for _, p := range paths {
 		b, err := os.ReadFile(p)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		var s eval.Summary
 		if err := json.Unmarshal(b, &s); err != nil {
-			return nil, fmt.Errorf("%s: %w", p, err)
+			return nil, nil, fmt.Errorf("%s: %w", p, err)
 		}
 		if string(s.Split) != split || s.N != n {
 			continue
 		}
 		if cur, ok := out[s.Method]; !ok || s.GeneratedAt.After(cur.GeneratedAt) {
 			out[s.Method] = s
+			dirs[s.Method] = filepath.Dir(p)
 		}
 	}
-	return out, nil
+	return out, dirs, nil
+}
+
+// Name is a method's display name.
+func Name(m string) string { return name(m) }
+
+// Order sorts methods the way the README tables do (final configuration first).
+func Order(ms []string) {
+	sort.Slice(ms, func(i, j int) bool {
+		oi, ni := methodOrder(ms[i])
+		oj, nj := methodOrder(ms[j])
+		return oi < oj || (oi == oj && ni < nj)
+	})
 }
 
 // methodOrder puts Lantern first, then the baselines, then ablations.

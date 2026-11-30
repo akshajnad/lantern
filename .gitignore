@@ -19,3 +19,4 @@ labels/smoke/
 *.sa-key.json
 .venv/
 .metadata_never_index
+/site/

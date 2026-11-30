@@ -1,0 +1,537 @@
+<title>Lantern Investigations</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: a filterable incident ledger; each incident opens as a timeline strip over a reasoning / evidence workspace. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --sunk: #eceef2; --ink: #171b21; --muted: #5d6573; --line: #dde1e7;
+  --accent: #9a5800; --accent-soft: #fbefdc; --ok: #1d7448; --ok-soft: #e3f3ea; --bad: #b42318; --bad-soft: #fcebe9;
+  --fault: rgba(180, 35, 24, .09); --fault-edge: rgba(180, 35, 24, .45);
+  --c-change: #9a5800; --c-log: #6146c4; --c-metric: #0f7a74; --c-trace: #2563c9; --c-alert: #b42318; --c-forecast: #9b3a8f;
+  --display: "Space Grotesk", "IBM Plex Sans", system-ui, sans-serif;
+  --text: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --r: 6px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1116; --surface: #151a21; --sunk: #1b2129; --ink: #e5e8ed; --muted: #8d97a6; --line: #28303a;
+  --accent: #f0a63a; --accent-soft: #2c2213; --ok: #4cc38a; --ok-soft: #13271d; --bad: #f97066; --bad-soft: #2d1716;
+  --fault: rgba(249, 112, 102, .10); --fault-edge: rgba(249, 112, 102, .5);
+  --c-change: #f0a63a; --c-log: #a593f5; --c-metric: #3cc4bb; --c-trace: #6aa2f7; --c-alert: #f97066; --c-forecast: #e083d4;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #0e1116; --surface: #151a21; --sunk: #1b2129; --ink: #e5e8ed; --muted: #8d97a6; --line: #28303a;
+  --accent: #f0a63a; --accent-soft: #2c2213; --ok: #4cc38a; --ok-soft: #13271d; --bad: #f97066; --bad-soft: #2d1716;
+  --fault: rgba(249, 112, 102, .10); --fault-edge: rgba(249, 112, 102, .5);
+  --c-change: #f0a63a; --c-log: #a593f5; --c-metric: #3cc4bb; --c-trace: #6aa2f7; --c-alert: #f97066; --c-forecast: #e083d4;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 var(--text); }
+.wrap { max-width: 1240px; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: -.01em; }
+h1 { font-size: 1.9rem; line-height: 1.15; }
+h2 { font-size: 1.15rem; }
+h3 { font-size: .98rem; }
+a { color: inherit; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mono { font-family: var(--mono); font-size: .86em; }
+.muted { color: var(--muted); }
+.eyebrow { font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 500; }
+.num { font-variant-numeric: tabular-nums; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.scroll-x { overflow-x: auto; }
+.stack { display: grid; gap: 12px; }
+
+/* masthead */
+.mast { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand svg { flex: none; }
+.brand .sub { color: var(--muted); font-size: .95rem; }
+
+/* summary */
+.splits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.split { padding: 16px 18px; display: grid; gap: 10px; min-width: 0; }
+.split header { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.mrow { display: grid; grid-template-columns: minmax(0, 1fr) 120px 3.2em 4.6em; align-items: center; gap: 10px; font-size: .88rem; }
+.mrow.final .mname { font-weight: 600; }
+.mrow .bar { height: 8px; background: var(--sunk); border-radius: 4px; overflow: hidden; }
+.mrow .bar i { display: block; height: 100%; background: var(--muted); border-radius: 4px; }
+.mrow.final .bar i { background: var(--accent); }
+.mname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* filters + table */
+.filters { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; }
+.filters label { display: grid; gap: 3px; font-size: .75rem; color: var(--muted); }
+.filters select, .filters input[type=search] { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; min-width: 9rem; }
+.filters .check { display: flex; align-items: center; gap: 6px; font-size: .85rem; color: var(--ink); padding-bottom: 6px; }
+.count { margin-left: auto; color: var(--muted); font-size: .85rem; padding-bottom: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: .87rem; }
+th { text-align: left; font-weight: 500; color: var(--muted); font-size: .75rem; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tbody tr:last-child td { border-bottom: 0; }
+.ledger tbody tr { cursor: pointer; }
+.ledger tbody tr:hover { background: var(--sunk); }
+.ledger td.v, .ledger th.v { text-align: center; }
+.v-ok { color: var(--ok); font-weight: 600; }
+.v-near { color: var(--accent); font-weight: 600; }
+.v-bad { color: var(--bad); font-weight: 600; }
+.chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; font-size: .76rem; line-height: 1.6; white-space: nowrap; background: var(--surface); }
+.chip.noise { border-color: transparent; background: var(--accent-soft); color: var(--accent); }
+.chip.clean { color: var(--muted); }
+
+/* incident */
+.back { background: none; border: 0; padding: 0; color: var(--muted); cursor: pointer; font-size: .9rem; justify-self: start; }
+.back:hover { color: var(--ink); }
+.ihead { display: grid; gap: 8px; }
+.facts-row { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; }
+.verdicts td:first-child { white-space: nowrap; }
+.verdicts tr.final td { background: var(--accent-soft); }
+.timeline { padding: 14px 16px; display: grid; gap: 10px; }
+.timeline .tl-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; align-items: center; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: .76rem; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.tl-svg { display: block; width: 100%; min-width: 680px; height: auto; }
+.tl-svg .dot { cursor: pointer; }
+.tl-svg .dot:hover, .tl-svg .dot.sel { stroke: var(--ink); stroke-width: 2; }
+.factbox { border-top: 1px solid var(--line); padding-top: 10px; font-size: .88rem; display: grid; gap: 4px; }
+.work { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 880px) { .work { grid-template-columns: minmax(0, 1fr); } }
+.col { display: grid; gap: 14px; min-width: 0; }
+.col > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.col select { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 5px 8px; max-width: 100%; }
+.hyp { padding: 12px 14px; display: grid; gap: 8px; }
+.hyp .top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; }
+.hyp .rank { font-family: var(--mono); color: var(--muted); }
+.hyp .who { font-weight: 600; }
+.truth { font-size: .72rem; font-weight: 600; color: var(--ok); background: var(--ok-soft); border-radius: 999px; padding: 0 8px; }
+.conf { display: grid; grid-template-columns: 1fr 3.4em; gap: 8px; align-items: center; }
+.conf .bar { height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; }
+.conf .bar i { display: block; height: 100%; background: var(--accent); }
+.reasons { margin: 0; padding-left: 1.1em; color: var(--ink); }
+.reasons li + li { margin-top: 2px; }
+.evs { display: flex; flex-wrap: wrap; gap: 5px; }
+.ev { font-family: var(--mono); font-size: .74rem; border: 1px solid var(--line); background: var(--sunk); border-radius: 4px; padding: 1px 6px; cursor: pointer; color: var(--ink); }
+.ev:hover { border-color: var(--accent); }
+.ev[data-kind=change] { box-shadow: inset 3px 0 0 var(--c-change); }
+.ev[data-kind=log] { box-shadow: inset 3px 0 0 var(--c-log); }
+.ev[data-kind=metric], .ev[data-kind=series] { box-shadow: inset 3px 0 0 var(--c-metric); }
+.ev[data-kind=trace] { box-shadow: inset 3px 0 0 var(--c-trace); }
+.ev[data-kind=alert] { box-shadow: inset 3px 0 0 var(--c-alert); }
+.ev.missing { opacity: .55; cursor: default; }
+.ruled { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ruled li { padding: 10px 12px; border-left: 3px solid var(--line); background: var(--surface); border-radius: 0 var(--r) var(--r) 0; }
+.mit { padding: 12px 14px; display: grid; gap: 6px; }
+pre.cmd { margin: 0; padding: 8px 10px; background: var(--sunk); border-radius: 4px; font: .8rem/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
+.evcard { padding: 12px 14px; display: grid; gap: 6px; scroll-margin-top: 16px; transition: box-shadow .4s; }
+.evcard.flash { box-shadow: 0 0 0 2px var(--accent); }
+.evcard .k { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; justify-content: space-between; }
+.evcard .body { font-family: var(--mono); font-size: .8rem; white-space: pre-wrap; word-break: break-word; background: var(--sunk); padding: 8px 10px; border-radius: 4px; }
+.evcard .diff { margin: 0; padding-left: 1.1em; font-family: var(--mono); font-size: .78rem; }
+.spark { display: block; width: 100%; height: 64px; }
+.spans { display: grid; gap: 2px; font-family: var(--mono); font-size: .75rem; }
+.spans div { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em; gap: 8px; }
+.spans .err { color: var(--bad); }
+.spans span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prec { padding: 10px 12px; display: grid; gap: 4px; }
+.pm { padding: 18px 22px; max-width: 78ch; }
+.pm h3 { font-size: 1.15rem; margin: 0 0 8px; }
+.pm h4 { font-family: var(--display); font-size: .95rem; margin: 16px 0 6px; }
+.pm p { margin: 0 0 10px; }
+.pm ul { margin: 0 0 10px; padding-left: 1.2em; }
+.pm code { font-family: var(--mono); font-size: .85em; }
+.empty { padding: 24px; text-align: center; color: var(--muted); }
+.err-msg { padding: 16px; border: 1px solid var(--bad); color: var(--bad); background: var(--bad-soft); border-radius: var(--r); }
+@media (prefers-reduced-motion: reduce) { .evcard { transition: none; } * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap" id="app">
+  <div class="mast">
+    <div class="brand">
+      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect x="11" y="3" width="12" height="4" rx="1.5" fill="var(--muted)"/><path d="M9 9h16l-2 18H11z" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round"/><circle cx="17" cy="18" r="3.2" fill="var(--accent)"/><rect x="10" y="28" width="14" height="3" rx="1.5" fill="var(--muted)"/></svg>
+      <div><h1>Lantern</h1><div class="sub">Every investigation, with the evidence it cited</div></div>
+    </div>
+    <div class="muted" id="generated"></div>
+  </div>
+  <div id="view"><div class="empty">Loading investigations…</div></div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s, el = document) => el.querySelector(s);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const utc = (t, secs = true) => (t ? new Date(t).toISOString().slice(11, secs ? 19 : 16) : "");
+  const ms = (n) => (n >= 10000 ? (n / 1000).toFixed(1) + " s" : n >= 1000 ? (n / 1000).toFixed(2) + " s" : Math.round(n) + " ms");
+  const ns2ms = (n) => n / 1e6;
+  const pct = (x) => Math.round(100 * x) + "%";
+  const usd = (x) => "$" + (x || 0).toFixed(4);
+  const CLASS = { bad_rollout: "bad rollout", oom: "OOM kill", cpu_throttle: "CPU throttle", config_drift: "config drift", dep_latency: "dependency latency", dns: "DNS failure", tls_expired: "expired TLS cert", rate_limit: "rate limit" };
+  const cls = (c) => CLASS[c] || c;
+  const SHORT = {
+    "lantern-ranker-historian-scribe": "Final", "lantern-ranker": "Core", "lantern-ranker-lite": "Lite", rules: "Rules", dump: "Single prompt",
+    "lantern-ranker-notopo": "No topology", "lantern-ranker-nocite": "No citations", "lantern-ranker-historian": "+ Historian",
+    "lantern-ranker-timesfm": "+ TimesFM", "lantern-ranker-historian-timesfm-scribe": "+ Hist + TimesFM",
+  };
+  const KEY_METHODS = ["lantern-ranker-historian-scribe", "lantern-ranker", "rules", "dump"];
+  const FAMILY = (sig) => {
+    const s = sig || "";
+    const f = s.split(".")[0];
+    return { changes: "change", logs: "log", metrics: "metric", traces: "trace", alerts: "alert", forecast: "forecast" }[f] || (s.includes("forecast") ? "forecast" : "metric");
+  };
+  const FAMILY_LABEL = { change: "change", log: "logs", metric: "metrics", trace: "traces", alert: "alerts", forecast: "forecast" };
+  const evKind = (id) => (id.split(":")[1] || "");
+
+  let IDX = null;
+  let CUR = null; // the incident on screen, for the one delegated evidence-chip handler
+  const cache = new Map();
+  const state = { split: "", cls: "", variant: "", show: "all", q: "", all: false };
+  try { state.all = localStorage.getItem("lantern.allMethods") === "1"; } catch (e) { /* storage unavailable */ }
+
+  function verdict(a) {
+    if (!a) return '<span class="muted">·</span>';
+    if (a.rank === 1) return `<span class="v-ok" title="${esc(a.predicted)}" aria-label="correct">✓</span>`;
+    if (a.rank > 1) return `<span class="v-near" title="truth ranked #${a.rank}; top-1 ${esc(a.predicted)}">#${a.rank}</span>`;
+    return `<span class="v-bad" title="top-1 ${esc(a.predicted)}" aria-label="wrong">✗</span>`;
+  }
+  const mname = (k) => (IDX.methods.find((m) => m.key === k) || { name: k }).name;
+
+  // ---------- index ----------
+  function renderIndex() {
+    const view = $("#view");
+    const methods = IDX.methods.map((m) => m.key);
+    const shown = state.all ? methods : KEY_METHODS.filter((k) => methods.includes(k));
+    const classes = [...new Set(IDX.rows.map((r) => r.class))].sort();
+    const variants = [...new Set(IDX.rows.map((r) => r.variant))].sort();
+    const opt = (v, cur, label) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label)}</option>`;
+    const summary = ["dev", "heldout"].filter((s) => IDX.summary[s]).map((s) => {
+      const rows = IDX.summary[s];
+      const n = rows[0] ? rows[0].n : 0;
+      return `<section class="panel split"><header><h2>${s === "dev" ? "Dev split" : "Held-out split"}</h2><span class="muted num">${n} incidents · top-1</span></header>
+        ${rows.map((r) => `<div class="mrow${r.method === IDX.final ? " final" : ""}"><span class="mname" title="${esc(mname(r.method))}">${esc(mname(r.method))}</span>
+          <span class="bar"><i style="width:${(100 * r.top1).toFixed(1)}%"></i></span><span class="num">${pct(r.top1)}</span><span class="num muted">${usd(r.cost)}</span></div>`).join("")}
+      </section>`;
+    }).join("");
+    view.innerHTML = `<div class="stack" style="gap:24px">
+      <div class="splits">${summary}</div>
+      <section class="stack">
+        <div class="filters">
+          <label for="f-split">Split<select id="f-split">${opt("", state.split, "All")}${opt("dev", state.split, "Dev")}${opt("heldout", state.split, "Held-out")}</select></label>
+          <label for="f-cls">Fault<select id="f-cls">${opt("", state.cls, "All faults")}${classes.map((c) => opt(c, state.cls, cls(c))).join("")}</select></label>
+          <label for="f-var">Noise<select id="f-var">${opt("", state.variant, "Any noise")}${variants.map((v) => opt(v, state.variant, v)).join("")}</select></label>
+          <label for="f-show">Show<select id="f-show">${opt("all", state.show, "All incidents")}${opt("missed", state.show, "Missed by the final config")}${opt("disagree", state.show, "Methods disagree")}</select></label>
+          <label for="f-q">Service<input id="f-q" type="search" placeholder="e.g. redis-cart" value="${esc(state.q)}"></label>
+          <label class="check" for="f-all"><input id="f-all" type="checkbox"${state.all ? " checked" : ""}> All ${methods.length} methods</label>
+          <span class="count num" id="count"></span>
+        </div>
+        <div class="panel scroll-x"><table class="ledger"><thead><tr>
+          <th>Incident</th><th>Split</th><th>Fault</th><th>Target</th><th>Noise</th>
+          ${shown.map((k) => `<th class="v" title="${esc(mname(k))}">${esc(SHORT[k] || mname(k))}</th>`).join("")}
+        </tr></thead><tbody id="rows"></tbody></table></div>
+        <p class="muted" style="margin:0;font-size:.82rem">✓ the method's top answer is the true service and fault class · #2 / #3 the truth is in its top three · ✗ it isn't. Open an incident to see why.</p>
+      </section></div>`;
+    const draw = () => {
+      const rows = IDX.rows.filter((r) => {
+        if (state.split && r.split !== state.split) return false;
+        if (state.cls && r.class !== state.cls) return false;
+        if (state.variant && r.variant !== state.variant) return false;
+        if (state.q && !(r.target.includes(state.q.trim()) || r.id.includes(state.q.trim()))) return false;
+        if (state.show === "missed") { const a = r.answers[IDX.final]; return a && a.rank !== 1; }
+        if (state.show === "disagree") { const v = Object.values(r.answers).map((a) => a.rank === 1); return v.some(Boolean) && v.some((x) => !x); }
+        return true;
+      });
+      $("#count").textContent = `${rows.length} of ${IDX.rows.length}`;
+      $("#rows").innerHTML = rows.length ? rows.map((r) => `<tr data-id="${esc(r.id.slice(4))}" tabindex="0">
+        <td class="mono">${esc(r.id.slice(4))}</td><td>${r.split === "dev" ? "dev" : "held-out"}</td><td>${esc(cls(r.class))}</td><td class="mono">${esc(r.target)}</td>
+        <td><span class="chip ${r.variant === "clean" ? "clean" : "noise"}">${esc(r.variant)}</span></td>
+        ${shown.map((k) => `<td class="v">${verdict(r.answers[k])}</td>`).join("")}</tr>`).join("")
+        : `<tr><td colspan="${5 + shown.length}" class="empty">No incidents match these filters.</td></tr>`;
+    };
+    const bind = (id, key, ev = "change") => $(id).addEventListener(ev, (e) => { state[key] = e.target.value; draw(); });
+    bind("#f-split", "split"); bind("#f-cls", "cls"); bind("#f-var", "variant"); bind("#f-show", "show"); bind("#f-q", "q", "input");
+    $("#f-all").addEventListener("change", (e) => {
+      state.all = e.target.checked;
+      try { localStorage.setItem("lantern.allMethods", state.all ? "1" : "0"); } catch (err) { /* storage unavailable */ }
+      renderIndex();
+    });
+    const open = (tr) => { if (tr) location.hash = tr.dataset.id; };
+    $("#rows").addEventListener("click", (e) => open(e.target.closest("tr[data-id]")));
+    $("#rows").addEventListener("keydown", (e) => { if (e.key === "Enter") open(e.target.closest("tr[data-id]")); });
+    draw();
+  }
+
+  // ---------- incident ----------
+  function evChip(id, inc) {
+    const ok = inc.evidence[id];
+    return `<button type="button" class="ev${ok ? "" : " missing"}" data-ev="${esc(id)}" data-kind="${esc(evKind(id))}" title="${ok ? "show evidence" : "not in the recorded evidence"}">${esc(id.replace(/^ev:/, ""))}</button>`;
+  }
+  const linkEvidence = (text, inc) => esc(text).replace(/ev:[a-z_]+:[0-9a-f]{12}/g, (id) => evChip(id, inc));
+
+  function sparkline(s, inc) {
+    const pts = (s.points || []).map((p) => [Date.parse(p.t), p.v]).filter((p) => Number.isFinite(p[1]));
+    if (pts.length < 2) return '<div class="muted">no points</div>';
+    const W = 300, H = 64, P = 4;
+    const t0 = pts[0][0], t1 = pts[pts.length - 1][0];
+    const vmax = Math.max(...pts.map((p) => p[1])), vmin = Math.min(0, ...pts.map((p) => p[1]));
+    const x = (t) => P + ((t - t0) / Math.max(1, t1 - t0)) * (W - 2 * P);
+    const y = (v) => H - P - ((v - vmin) / Math.max(1e-12, vmax - vmin)) * (H - 2 * P);
+    const line = pts.map((p, i) => `${i ? "L" : "M"}${x(p[0]).toFixed(1)},${y(p[1]).toFixed(1)}`).join("");
+    const fs = Date.parse(inc.label.start), fe = Date.parse(inc.label.end);
+    const band = fe > t0 && fs < t1 ? `<rect x="${x(Math.max(fs, t0)).toFixed(1)}" y="0" width="${(x(Math.min(fe, t1)) - x(Math.max(fs, t0))).toFixed(1)}" height="${H}" fill="var(--fault)"/>` : "";
+    const last = pts[pts.length - 1];
+    return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(s.metric)} over the incident window">
+      ${band}<path d="${line}L${x(t1).toFixed(1)},${H - P}L${x(t0).toFixed(1)},${H - P}Z" fill="var(--c-metric)" opacity=".14"/>
+      <path d="${line}" fill="none" stroke="var(--c-metric)" stroke-width="1.6" vector-effect="non-scaling-stroke"/>
+      <circle cx="${x(last[0]).toFixed(1)}" cy="${y(last[1]).toFixed(1)}" r="2.5" fill="var(--c-metric)"/></svg>
+      <div class="muted num" style="font-size:.75rem">${utc(t0, false)}–${utc(t1, false)} UTC · peak ${+vmax.toPrecision(3)} · shaded: fault window</div>`;
+  }
+
+  function evCard(id, inc) {
+    const e = inc.evidence[id];
+    const head = (kind, right) => `<div class="k"><span><span class="eyebrow">${esc(kind)}</span> <span class="mono muted">${esc(id)}</span></span><span class="muted num">${right || ""}</span></div>`;
+    if (!e) return `<article class="panel evcard" id="${cardId(id)}">${head("evidence", "")}<div class="muted">This ID was cited but isn't in the recorded evidence.</div></article>`;
+    const it = e.item;
+    let body = "";
+    switch (e.kind) {
+      case "log":
+        body = head("log line", utc(it.ts) + " UTC") + `<div><span class="mono">${esc(it.service)}</span>${it.pod ? ` <span class="muted mono">${esc(it.pod)}</span>` : ""}${it.severity ? ` <span class="chip">${esc(it.severity)}</span>` : ""}</div><div class="body">${esc(it.body)}</div>`;
+        break;
+      case "change":
+        body = head(`${it.kind} change`, utc(it.ts) + " UTC") + `<div><span class="mono">${esc(it.namespace ? it.namespace + "/" : "")}${esc(it.name)}</span> · ${esc(it.verb)}${it.user ? ` <span class="muted">by ${esc(it.user)}</span>` : ""}</div><div>${esc(it.summary)}</div>${(it.diff || []).length ? `<ul class="diff">${it.diff.map((d) => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}`;
+        break;
+      case "series": {
+        const labels = Object.entries(it.labels || {}).map(([k, v]) => `${k}=${v}`).join(", ");
+        body = head("metric series", "") + `<div><span class="mono">${esc(it.metric)}</span> <span class="muted mono">${esc(labels)}</span></div>${sparkline(it, inc)}`;
+        break;
+      }
+      case "trace": {
+        const byId = new Map((it.spans || []).map((s) => [s.span_id, s]));
+        const depth = (s) => { let d = 0, p = s; while (p && p.parent_id && byId.has(p.parent_id) && d < 8) { p = byId.get(p.parent_id); d++; } return d; };
+        const spans = (it.spans || []).slice().sort((a, b) => Date.parse(a.start) - Date.parse(b.start)).slice(0, 14);
+        body = head(it.error ? "trace · error" : "trace", utc(it.start) + " UTC · " + ms(ns2ms(it.duration_ns))) + `<div class="mono muted">${esc(it.root)}</div>
+          <div class="spans">${spans.map((s) => `<div class="${s.status === "error" ? "err" : ""}"><span>${"· ".repeat(depth(s))}${esc(s.service)} ${esc(s.name)}${s.message ? " — " + esc(s.message) : ""}</span><span class="num" style="text-align:right">${ms(ns2ms(s.duration_ns))}</span></div>`).join("")}</div>
+          ${(it.spans || []).length > spans.length ? `<div class="muted" style="font-size:.75rem">${it.spans.length - spans.length} more spans</div>` : ""}`;
+        break;
+      }
+      case "alert":
+        body = head("alert", "firing " + utc(it.firing_at) + " UTC") + `<div><b>${esc(it.name)}</b> <span class="mono">${esc(it.service)}</span></div><div>${esc(it.summary)}</div>`;
+        break;
+      case "node":
+        body = head("topology node", "") + `<div class="mono">${esc(it.name)} (${esc(it.kind)})</div>${it.image ? `<div class="muted mono">${esc(it.image)}</div>` : ""}`;
+        break;
+      case "edge":
+        body = head("dependency", "") + `<div class="mono">${esc(it.from)} → ${esc(it.to)}</div><div class="muted">seen in ${esc((it.sources || []).join(", "))}</div>`;
+        break;
+      default:
+        body = head(e.kind, "") + `<div class="body">${esc(JSON.stringify(it, null, 2))}</div>`;
+    }
+    return `<article class="panel evcard" id="${cardId(id)}">${body}</article>`;
+  }
+  const cardId = (id) => "card-" + id.replace(/[^a-z0-9]/gi, "-");
+
+  function timeline(inc, weak) {
+    const facts = inc.facts.filter((f) => weak || f.strength >= 0.3);
+    const times = [inc.window.start, inc.window.end, inc.label.start, inc.label.end, ...facts.map((f) => f.at), ...(inc.label.noise || []).map((n) => n.at)].map((t) => Date.parse(t)).filter(Number.isFinite);
+    const t0 = Math.min(...times), t1 = Math.max(...times);
+    const lanes = [];
+    for (const f of facts) if (!lanes.includes(f.service || "(cluster)")) lanes.push(f.service || "(cluster)");
+    const L = 150, R = 14, T = 30, LH = 24, W = 900;
+    const yL = T + Math.max(1, lanes.length) * LH; // bottom of the lanes; the band label and the axis sit below it
+    const H = yL + 40;
+    const x = (t) => L + ((Date.parse(t) - t0) / Math.max(1, t1 - t0)) * (W - L - R);
+    const step = [60, 120, 300, 600, 900, 1800].map((s) => s * 1000).find((s) => (t1 - t0) / s <= 10) || 3600000;
+    let ticks = "";
+    for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step) {
+      const xx = x(new Date(t).toISOString());
+      ticks += `<line x1="${xx}" x2="${xx}" y1="${T - 6}" y2="${yL + 18}" stroke="var(--line)"/><text x="${xx}" y="${yL + 34}" text-anchor="middle" font-size="11" fill="var(--muted)" font-family="var(--mono)">${utc(new Date(t).toISOString(), false)}</text>`;
+    }
+    const fx0 = x(inc.label.start), fx1 = x(inc.label.end);
+    const ax = x(inc.alert_time);
+    const decoys = (inc.label.noise || []).map((n) => {
+      const xx = x(n.at);
+      return `<line x1="${xx}" x2="${xx}" y1="${T - 4}" y2="${yL + 18}" stroke="var(--accent)" stroke-dasharray="3 3"/><text x="${xx + 4}" y="${T - 8}" font-size="11" fill="var(--accent)">decoy: ${esc(n.target.replace("deployment/", ""))}</text>`;
+    }).join("");
+    const lanesSvg = lanes.map((s, i) => `<text x="${L - 10}" y="${T + i * LH + LH / 2 + 4}" text-anchor="end" font-size="11.5" fill="${s === inc.label.target_service ? "var(--ink)" : "var(--muted)"}" font-family="var(--mono)" font-weight="${s === inc.label.target_service ? 600 : 400}">${esc(s.length > 20 ? s.slice(0, 19) + "…" : s)}</text>
+      <line x1="${L}" x2="${W - R}" y1="${T + i * LH + LH / 2}" y2="${T + i * LH + LH / 2}" stroke="var(--line)" stroke-dasharray="1 3"/>`).join("");
+    const dots = facts.map((f) => {
+      const i = lanes.indexOf(f.service || "(cluster)");
+      const fam = FAMILY(f.signal);
+      return `<circle class="dot" data-fact="${inc.facts.indexOf(f)}" cx="${x(f.at).toFixed(1)}" cy="${T + i * LH + LH / 2}" r="${(3 + 5 * Math.min(1, f.strength)).toFixed(1)}" fill="var(--c-${fam})" fill-opacity=".85" tabindex="0" role="button" aria-label="${esc(f.signal + " at " + (f.service || "cluster"))}"><title>${esc(utc(f.at) + " " + f.signal + " " + (f.service || "") + (f.target ? " → " + f.target : ""))}</title></circle>`;
+    }).join("");
+    return `<svg class="tl-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Signals over time by service">
+      <rect x="${fx0}" y="${T - 4}" width="${Math.max(2, fx1 - fx0)}" height="${yL + 20 - T}" fill="var(--fault)" stroke="var(--fault-edge)" stroke-width="1"/>
+      <text x="${fx0 + 4}" y="${yL + 12}" font-size="11" fill="var(--bad)">fault injected → reverted</text>
+      ${ticks}${lanesSvg}
+      <line x1="${ax}" x2="${ax}" y1="${T - 18}" y2="${yL + 18}" stroke="var(--bad)" stroke-width="1.5"/><text x="${ax + 4}" y="${T - 20}" font-size="11" fill="var(--bad)" font-weight="600">first alert ${utc(inc.alert_time, false)}</text>
+      ${decoys}${dots}</svg>`;
+  }
+
+  function renderMarkdown(md, inc) {
+    const inline = (s) => linkEvidence(s, inc).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|\s)_([^_]+)_(?=\s|$|[.,;:])/g, "$1<i>$2</i>");
+    let out = "", list = false, para = [];
+    const flush = () => { if (para.length) { out += `<p>${inline(para.join(" "))}</p>`; para = []; } if (list) { out += "</ul>"; list = false; } };
+    for (const raw of md.split("\n")) {
+      const line = raw.trimEnd();
+      if (!line.trim()) { flush(); continue; }
+      let m;
+      if ((m = line.match(/^#\s+(.*)/))) { flush(); out += `<h3>${inline(m[1])}</h3>`; continue; }
+      if ((m = line.match(/^#{2,}\s+(.*)/))) { flush(); out += `<h4>${inline(m[1])}</h4>`; continue; }
+      if ((m = line.match(/^[-*]\s+(.*)/))) { if (para.length) { out += `<p>${inline(para.join(" "))}</p>`; para = []; } if (!list) { out += "<ul>"; list = true; } out += `<li>${inline(m[1])}</li>`; continue; }
+      if (list) { out += "</ul>"; list = false; }
+      para.push(line.trim());
+    }
+    flush();
+    return out;
+  }
+
+  function renderReasoning(inc, key) {
+    const run = inc.runs.find((r) => r.method === key);
+    if (!run) return '<div class="empty">This method has no run for this incident.</div>';
+    const inv = run.investigation || {};
+    const truth = (h) => h.service === inc.label.target_service && h.class === inc.label.fault_class;
+    const hyps = (inv.hypotheses || []).slice(0, 5);
+    const r = run.result;
+    let html = `<div class="muted num" style="font-size:.85rem">First hypothesis after ${ms(ns2ms(r.ttfh_ns))} · final ranking after ${ms(ns2ms(r.total_ns))} · ${usd(r.cost_usd)}${inv.fallback ? ` · <span class="v-bad">fell back to rules: ${esc(inv.fallback)}</span>` : ""}</div>`;
+    html += hyps.length ? hyps.map((h, i) => `<article class="panel hyp">
+        <div class="top"><span class="rank">#${i + 1}</span><span class="who"><span class="mono">${esc(h.service)}</span> · ${esc(cls(h.class))}</span>${truth(h) ? '<span class="truth">true cause</span>' : ""}</div>
+        <div class="conf"><span class="bar"><i style="width:${(100 * Math.min(1, h.confidence || 0)).toFixed(0)}%"></i></span><span class="num muted">${(h.confidence || 0).toFixed(2)}</span></div>
+        ${(h.reasons || []).length ? `<ul class="reasons">${h.reasons.map((x) => `<li>${linkEvidence(x, inc)}</li>`).join("")}</ul>` : ""}
+        ${(h.evidence || []).length ? `<div class="evs">${h.evidence.map((id) => evChip(id, inc)).join("")}</div>` : ""}
+      </article>`).join("") : '<div class="empty">No hypothesis.</div>';
+    if ((inv.ruled_out || []).length) {
+      html += `<h3>Ruled out</h3><ul class="ruled">${inv.ruled_out.map((x) => `<li><span class="mono">${esc(x.service)}</span>${x.what ? ` <span class="muted">${esc(x.what)}</span>` : ""}<div>${linkEvidence(x.reason, inc)}</div></li>`).join("")}</ul>`;
+    }
+    if (inv.mitigation) {
+      const em = inc.label.expected_mitigation || {};
+      html += `<h3>Mitigation</h3><div class="panel mit"><div><b>${esc(inv.mitigation.action)}</b> <span class="mono">${esc(inv.mitigation.target)}</span> ${r.mitigation_ok ? '<span class="truth">matches the expected fix</span>' : `<span class="muted">expected: ${esc(em.action)} ${esc(em.target)}</span>`}</div>
+        ${inv.mitigation.dry_run ? `<pre class="cmd">${esc(inv.mitigation.dry_run)}</pre>` : ""}<div class="muted" style="font-size:.8rem">Suggested as a dry run; nothing was executed.</div></div>`;
+    }
+    return html;
+  }
+
+  function citedIds(inc, key) {
+    const run = inc.runs.find((r) => r.method === key);
+    if (!run) return [];
+    const seen = new Set();
+    JSON.stringify(run.investigation).replace(/ev:[a-z_]+:[0-9a-f]{12}/g, (id) => { seen.add(id); return id; });
+    return [...seen];
+  }
+
+  async function renderIncident(hex) {
+    const view = $("#view");
+    let inc = cache.get(hex);
+    if (!inc) {
+      view.innerHTML = '<div class="empty">Loading incident…</div>';
+      try {
+        const res = await fetch(`data/${hex}.json`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        inc = await res.json();
+        cache.set(hex, inc);
+      } catch (e) {
+        view.innerHTML = `<div class="err-msg">Couldn't load incident ${esc(hex)} (${esc(e.message)}). Go back to the list and pick another one.</div>`;
+        return;
+      }
+    }
+    if (location.hash.slice(1) !== hex) return;
+    CUR = inc;
+    const L = inc.label;
+    const row = IDX.rows.find((r) => r.id === inc.id);
+    const runs = IDX.methods.map((m) => inc.runs.find((r) => r.method === m.key)).filter(Boolean);
+    const decoys = (L.noise || []).map((n) => `<span class="chip noise">${esc(n.kind.replace(/_/g, " "))}: ${esc(n.target.replace("deployment/", ""))} at ${utc(n.at, false)}</span>`).join("");
+    const params = Object.entries(L.params || {}).map(([k, v]) => `<span class="chip mono">${esc(k)}=${esc(typeof v === "object" ? JSON.stringify(v) : v)}</span>`).join("");
+    let sel = IDX.final;
+    let weak = false;
+    view.innerHTML = `<div class="stack" style="gap:22px">
+      <button type="button" class="back" id="back">← All incidents</button>
+      <header class="ihead">
+        <div class="eyebrow">${esc(inc.id)} · ${L.split === "dev" ? "dev split" : "held-out split"} · seed ${esc(L.variant_seed)}</div>
+        <h1>${esc(cls(L.fault_class))} on <span class="mono" style="font-size:.85em">${esc(L.target_service)}</span></h1>
+        <div class="facts-row"><span class="chip ${inc.variant === "clean" ? "clean" : "noise"}">${esc(inc.variant)}</span>${decoys}${params}
+          <span class="muted num" style="font-size:.85rem">fault ${utc(L.start)}–${utc(L.end)} UTC · first alert ${utc(inc.alert_time)}</span></div>
+      </header>
+      <section class="panel scroll-x"><table class="verdicts"><thead><tr><th>Method</th><th>Top answer</th><th class="v">Truth ranked</th><th>First hypothesis</th><th>Cost</th></tr></thead><tbody>
+        ${runs.map((r) => `<tr class="${r.method === IDX.final ? "final" : ""}"><td>${esc(mname(r.method))}</td><td class="mono">${esc(r.result.predicted || "none")}</td>
+          <td class="v">${verdict({ rank: r.result.rank, predicted: r.result.predicted })}</td><td class="num">${ms(ns2ms(r.result.ttfh_ns))}</td><td class="num">${usd(r.result.cost_usd)}</td></tr>`).join("")}
+      </tbody></table></section>
+      <section class="panel timeline">
+        <div class="tl-head"><h2>What the signals showed</h2>
+          <div class="legend">${Object.entries(FAMILY_LABEL).map(([k, v]) => `<span><i style="background:var(--c-${k})"></i>${v}</span>`).join("")}
+            <label class="check" for="weak" style="display:inline-flex;gap:5px;align-items:center;color:var(--ink)"><input type="checkbox" id="weak"> weak signals</label></div></div>
+        <div class="scroll-x" id="tl"></div>
+        <div class="factbox" id="factbox"><span class="muted">Select a dot to see the signal and its evidence. The target service is in bold; dot size is signal strength.</span></div>
+      </section>
+      <div class="work">
+        <section class="col"><header><h2>Reasoning</h2><label for="msel" class="muted" style="font-size:.8rem">Method
+          <select id="msel">${runs.map((r) => `<option value="${esc(r.method)}"${r.method === sel ? " selected" : ""}>${esc(mname(r.method))}</option>`).join("")}</select></label></header>
+          <div class="stack" id="reasoning"></div>
+          ${(inc.precedents || []).length ? `<h3>Similar past incidents <span class="muted" style="font-weight:400">(Historian memory, dev only)</span></h3>
+            ${inc.precedents.map((p) => `<div class="panel prec"><div><span class="mono">${esc(p.service)}</span> · ${esc(cls(p.class))} <span class="muted num">similarity ${p.similarity.toFixed(2)}</span></div><div class="muted mono" style="font-size:.75rem">${esc((p.shared || []).join("  ·  "))}</div></div>`).join("")}` : ""}
+        </section>
+        <section class="col"><header><h2>Evidence cited</h2><span class="muted" style="font-size:.8rem" id="evcount"></span></header><div class="stack" id="evidence"></div></section>
+      </div>
+      ${inc.postmortem ? `<section class="stack"><h2>Postmortem <span class="muted" style="font-weight:400;font-size:.9rem">drafted by Scribe for the final configuration</span></h2><article class="panel pm">${renderMarkdown(inc.postmortem, inc)}</article></section>` : ""}
+    </div>`;
+    const drawTimeline = () => { $("#tl").innerHTML = timeline(inc, weak); };
+    const drawMethod = () => {
+      $("#reasoning").innerHTML = renderReasoning(inc, sel);
+      const ids = citedIds(inc, sel);
+      $("#evcount").textContent = ids.length ? `${ids.length} item${ids.length === 1 ? "" : "s"} · ${mname(sel)}` : "";
+      $("#evidence").innerHTML = ids.length ? ids.map((id) => evCard(id, inc)).join("") : '<div class="empty">This method cited no evidence.</div>';
+    };
+    drawTimeline();
+    drawMethod();
+    $("#back").addEventListener("click", () => { location.hash = ""; });
+    $("#msel").addEventListener("change", (e) => { sel = e.target.value; drawMethod(); });
+    $("#weak").addEventListener("change", (e) => { weak = e.target.checked; drawTimeline(); });
+    const pickFact = (el) => {
+      const f = inc.facts[+el.dataset.fact];
+      if (!f) return;
+      document.querySelectorAll(".tl-svg .dot.sel").forEach((d) => d.classList.remove("sel"));
+      el.classList.add("sel");
+      $("#factbox").innerHTML = `<div><span class="mono muted">${utc(f.at)} UTC</span> <b class="mono">${esc(f.signal)}</b> at <span class="mono">${esc(f.service || "cluster")}</span>${f.target ? ` → <span class="mono">${esc(f.target)}</span>` : ""} <span class="muted num">strength ${f.strength.toFixed(2)}</span></div><div>${esc(f.detail)}</div>${(f.evidence || []).length ? `<div class="evs">${f.evidence.map((id) => evChip(id, inc)).join("")}</div>` : ""}`;
+    };
+    $("#tl").addEventListener("click", (e) => { const d = e.target.closest(".dot"); if (d) pickFact(d); });
+    $("#tl").addEventListener("keydown", (e) => { const d = e.target.closest(".dot"); if (d && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickFact(d); } });
+  }
+
+  // One handler for every evidence chip on an incident page.
+  $("#view").addEventListener("click", (e) => {
+    const chip = e.target.closest(".ev");
+    if (!chip || chip.classList.contains("missing") || !CUR || !$("#evidence")) return;
+    const id = chip.dataset.ev;
+    let card = document.getElementById(cardId(id));
+    if (!card) {
+      $("#evidence").insertAdjacentHTML("afterbegin", evCard(id, CUR));
+      card = document.getElementById(cardId(id));
+    }
+    card.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "nearest" });
+    card.classList.add("flash");
+    setTimeout(() => card.classList.remove("flash"), 900);
+  });
+
+  function route() {
+    const h = location.hash.slice(1);
+    window.scrollTo(0, 0);
+    CUR = null;
+    if (/^[0-9a-f]{12}$/.test(h) && IDX.rows.some((r) => r.id === "inc_" + h)) renderIncident(h);
+    else renderIndex();
+  }
+
+  fetch("data/index.json")
+    .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+    .then((idx) => {
+      IDX = idx;
+      const n = idx.rows.length;
+      $("#generated").textContent = `${n} replayed incidents · generated ${idx.generated.slice(0, 10)}`;
+      addEventListener("hashchange", route);
+      route();
+    })
+    .catch((e) => { $("#view").innerHTML = `<div class="err-msg">Couldn't load the incident index (${esc(e.message)}). Run <code>lantern site</code> to generate data/, and open the page over HTTP (<code>lantern site --serve 127.0.0.1:8088</code>).</div>`; });
+})();
+</script>

@@ -154,6 +154,7 @@ make up && make fixtures                       # testbed + the recorded incident
 make eval SPLIT=dev METHOD=rules               # free, deterministic
 bin/lantern eval --split dev --method lantern --model ranker   # needs OPENAI_API_KEY; cached answers make reruns free
 make readme                                    # regenerate the table above
+make site                                      # browse every investigation: http://127.0.0.1:8088
 ```
 
 ## Roadmap (planned, not built)
