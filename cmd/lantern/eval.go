@@ -68,7 +68,7 @@ func runEval(args []string) error {
 			gm.name += "-historian"
 		}
 		if *forecastURL != "" {
-			gm.fc = &tsfm.Client{URL: *forecastURL, CacheDir: ".cache/tsfm"}
+			gm.fc = &tsfm.Client{URL: *forecastURL, CacheDir: ".cache/tsfm", ReplayLatency: true}
 			gm.name += "-timesfm"
 		}
 		if *withScribe {

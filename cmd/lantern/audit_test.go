@@ -16,11 +16,11 @@ func TestContentionRule(t *testing.T) {
 		return replay.Event{Reason: "Unhealthy", Name: name, Message: msg, TS: t0.Add(at)}
 	}
 	evs := []replay.Event{
-		ev("recommendationservice-85fd5ccb89-pn2wh", "Liveness probe failed: timeout", time.Minute),          // target: exempt
-		ev("adservice-56b74b9f59-6m7fc", "Readiness probe failed: timeout", time.Minute),                    // decoy: exempt
-		ev("coredns-559f6c778d-zhwn6", "Readiness probe failed: context deadline exceeded", time.Minute),    // dns touches coredns
-		ev("cartservice-86c46b6466-vblv2", "Readiness probe failed: connection refused", time.Minute),       // not a timeout
-		ev("currencyservice-64d869b58c-qzjdn", "Liveness probe failed: timeout", 10*time.Minute),           // after the fault
+		ev("recommendationservice-85fd5ccb89-pn2wh", "Liveness probe failed: timeout", time.Minute),               // target: exempt
+		ev("adservice-56b74b9f59-6m7fc", "Readiness probe failed: timeout", time.Minute),                          // decoy: exempt
+		ev("coredns-559f6c778d-zhwn6", "Readiness probe failed: context deadline exceeded", time.Minute),          // dns touches coredns
+		ev("cartservice-86c46b6466-vblv2", "Readiness probe failed: connection refused", time.Minute),             // not a timeout
+		ev("currencyservice-64d869b58c-qzjdn", "Liveness probe failed: timeout", 10*time.Minute),                  // after the fault
 		{Reason: "BackOff", Name: "paymentservice-844b5fc7bb-zglj5", Message: "timeout", TS: t0.Add(time.Minute)}, // not a probe
 	}
 	if got := contention(l, evs); len(got) != 0 {

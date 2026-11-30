@@ -1,6 +1,9 @@
 // Package tsfm is the client for the TimesFM 2.5 forecast sidecar
 // (tools/tsfm). Responses are cached on disk by request hash, so evals that
 // use the forecast signal are reproducible and reruns don't need the model.
+// The cache also records how long the sidecar took: the graph waits on the
+// forecast before ranking, so with ReplayLatency a cached forecast takes as
+// long as the live one did and cached reruns report the same latency.
 package tsfm
 
 import (
@@ -37,6 +40,15 @@ type Client struct {
 	URL      string // e.g. http://127.0.0.1:8099
 	CacheDir string // "" = no cache
 	HTTP     *http.Client
+	// ReplayLatency makes a cache hit wait as long as the original call took.
+	ReplayLatency bool
+}
+
+// cacheEntry is the on-disk cache format. Entries without a recorded
+// latency (the format before took_ms) are treated as misses.
+type cacheEntry struct {
+	TookMS   int64           `json:"took_ms"`
+	Response json.RawMessage `json:"response"`
 }
 
 // Forecast returns one forecast per series, in order.
@@ -58,7 +70,18 @@ func (c *Client) Forecast(ctx context.Context, ss []Series) ([]Forecast, error) 
 	path := ""
 	if c.CacheDir != "" {
 		path = filepath.Join(c.CacheDir, key[:2], key+".json")
-		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &resp) == nil && len(resp.Forecasts) == len(ss) {
+		var e cacheEntry
+		if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &e) == nil && e.TookMS > 0 &&
+			json.Unmarshal(e.Response, &resp) == nil && len(resp.Forecasts) == len(ss) {
+			if c.ReplayLatency {
+				t := time.NewTimer(time.Duration(e.TookMS) * time.Millisecond)
+				defer t.Stop()
+				select {
+				case <-t.C:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
 			return resp.Forecasts, nil
 		}
 	}
@@ -71,6 +94,7 @@ func (c *Client) Forecast(ctx context.Context, ss []Series) ([]Forecast, error) 
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	start := time.Now()
 	r, err := hc.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("tsfm sidecar: %w", err)
@@ -80,6 +104,7 @@ func (c *Client) Forecast(ctx context.Context, ss []Series) ([]Forecast, error) 
 	if err != nil {
 		return nil, err
 	}
+	took := max(time.Since(start).Milliseconds(), 1)
 	if err := json.Unmarshal(data, &resp); err != nil {
 		return nil, fmt.Errorf("tsfm sidecar: HTTP %d: %w", r.StatusCode, err)
 	}
@@ -90,8 +115,10 @@ func (c *Client) Forecast(ctx context.Context, ss []Series) ([]Forecast, error) 
 		return nil, fmt.Errorf("tsfm sidecar: %d forecasts for %d series", len(resp.Forecasts), len(ss))
 	}
 	if path != "" {
-		_ = os.MkdirAll(filepath.Dir(path), 0o755)
-		_ = os.WriteFile(path, data, 0o644)
+		if b, err := json.Marshal(cacheEntry{TookMS: took, Response: data}); err == nil {
+			_ = os.MkdirAll(filepath.Dir(path), 0o755)
+			_ = os.WriteFile(path, b, 0o644)
+		}
 	}
 	return resp.Forecasts, nil
 }
